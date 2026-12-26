@@ -1,0 +1,26 @@
+# Backups y estado local
+backups/
+*.bak
+*.bak.*
+
+# Secretos y claves API
+secrets.env
+*.secret
+*.key
+credentials.json
+token.json
+
+# Datos locales y modelos
+history.db
+history.db-wal
+history.db-shm
+blobs/
+*.cact
+water-history.json
+gcal-cache.json
+cache/
+
+# Builds de Rust y binarios descargados
+crates/nux-clip/target/
+crates/nux-ai-router/target/
+crates/nux-ai-router/vendor/
