@@ -6,8 +6,14 @@ local rawInitTab = tostring(noctalia.state.get("notch_tab") or "media")
 local activeTab = rawInitTab
 local settingsSub = "water" -- water | gcal | key | notch
 local waterSub = "main" -- main | settings
+local noteMode = "list" -- list | edit | shortcuts
 if rawInitTab == "water-settings" then
   activeTab = "water"; waterSub = "settings"
+elseif rawInitTab == "notes-new" then
+  activeTab = "notes"; noteMode = "edit"
+elseif rawInitTab == "notes-shortcuts" then
+  activeTab = "notes"; noteMode = "shortcuts"
+elseif rawInitTab == "settings-water" then
 elseif rawInitTab == "settings-water" then
   activeTab = "settings"; settingsSub = "water"
 elseif rawInitTab == "settings-gcal" then
@@ -32,6 +38,15 @@ local gcalEvents = {}
 local sysInfo = { cpu_c = 0, acpi_c = 0, gpu_c = 0, ram_used_mb = 0, ram_total_mb = 7840, load1 = "0.00" }
 
 local todoPage = 1
+local notePage = 1
+local notes = {}
+local selectedNoteId = ""
+local editingNoteId = ""
+local noteTitleDraft = ""
+local noteBodyDraft = ""
+local noteInputKey = 0
+local shortcutOs = "linux" -- linux | windows
+local shortcutCopied = ""
 local clipPage = 1
 local shelfPage = 1
 local askPage = 1
@@ -191,6 +206,12 @@ local function syncState()
   local tRaw = noctalia.state.get("todos_json")
   local pt = tRaw and noctalia.json.decode(tRaw)
   todos = type(pt) == "table" and pt or {}
+  local nRaw = noctalia.state.get("notes_json")
+  local pn = nRaw and noctalia.json.decode(nRaw)
+  notes = type(pn) == "table" and pn or {}
+  if selectedNoteId == "" and #notes > 0 then
+    selectedNoteId = tostring(notes[1].id or "")
+  end
   local sRaw = noctalia.state.get("shelf_json")
   local ps = sRaw and noctalia.json.decode(sRaw)
   shelf = type(ps) == "table" and ps or {}
@@ -1115,6 +1136,295 @@ local function renderWater(w, bodyH)
   })
 end
 
+local function startNewNote()
+  editingNoteId = ""
+  noteTitleDraft = ""
+  noteBodyDraft = ""
+  noteInputKey += 1
+  noteMode = "edit"
+  render()
+end
+
+local function startEditNote(item)
+  if not item then return end
+  editingNoteId = tostring(item.id or "")
+  noteTitleDraft = tostring(item.title or "")
+  noteBodyDraft = tostring(item.body or "")
+  noteInputKey += 1
+  noteMode = "edit"
+  render()
+end
+
+local function saveNoteDraft()
+  local t = noctalia.string.trim(noteTitleDraft or "")
+  local b = noctalia.string.trim(noteBodyDraft or "")
+  if t == "" and b == "" then return end
+  if editingNoteId ~= "" then
+    sendService("note-update", editingNoteId .. "|" .. t .. "|" .. b)
+    selectedNoteId = editingNoteId
+  else
+    sendService("note-add", t .. "|" .. b)
+    notePage = 1
+  end
+  editingNoteId = ""
+  noteTitleDraft = ""
+  noteBodyDraft = ""
+  noteInputKey += 1
+  noteMode = "list"
+  render()
+end
+
+local function renderNotes(cardW, bodyH)
+  local fullW = cardW * 2 + 6
+  local hdrRight
+  if noteMode == "edit" then
+    hdrRight = {
+      (editingNoteId ~= "") and miniIcon("nt-ed-ext", "external-link", function() sendService("note-open-editor", editingNoteId) end, { box = 17, size = 9, tooltip = L("Abrir en editor", "Open in editor") }) or ui.box({ width = 1, height = 1 }),
+      miniPill("nt-cancel", L("Cancelar", "Cancel"), false, function() noteMode = "list"; render() end, { h = 17, padH = 7, fontSize = 8 }),
+      miniPill("nt-save", L("Guardar", "Save"), true, saveNoteDraft, { h = 17, padH = 8, fontSize = 8, fill = "#facc15", border = "#fde047", color = "#0f172a" }),
+    }
+  else
+    hdrRight = {
+      miniPill(
+        "nt-keys",
+        L("Atajos", "Keys"),
+        noteMode == "shortcuts",
+        function()
+          shortcutCopied = ""
+          noteMode = (noteMode == "shortcuts") and "list" or "shortcuts"
+          render()
+        end,
+        { h = 17, padH = 6, fontSize = 8, glyph = "keyboard", glyphSize = 9 }
+      ),
+    }
+    if #notes > 0 or noteMode == "shortcuts" then
+      table.insert(hdrRight, ui.row({
+        key = "nt-add-sm",
+        width = 17,
+        height = 17,
+        radius = 9,
+        fill = "#facc15",
+        border = "#fde047",
+        borderWidth = 1,
+        align = "center",
+        justify = "center",
+        tooltip = L("Nueva nota", "New note"),
+        onClick = startNewNote,
+      }, {
+        ui.glyph({ name = "plus", size = 10, color = "#0f172a" }),
+      }))
+    end
+  end
+
+  local header = ui.row({ height = 18, justify = "space_between", align = "center", gap = 4 }, {
+    ui.row({ gap = 5, align = "center" }, {
+      ui.label({
+        text = noteMode == "edit" and ((editingNoteId ~= "") and L("Editar nota", "Edit note") or L("Nueva nota", "New note")) or L("Notas", "Notes"),
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "#f8fafc",
+      }),
+      (noteMode ~= "edit" and #notes > 0) and ui.label({ text = tostring(#notes), fontSize = 9, fontWeight = "bold", color = "#facc15" }) or ui.box({ width = 1, height = 1 }),
+    }),
+    ui.row({ gap = 4, align = "center" }, hdrRight),
+  })
+
+  local contentH = math.max(60, bodyH - 22)
+  local content
+
+  if noteMode == "shortcuts" then
+    local list = (shortcutOs == "linux") and {
+      { L("Abrir Notas", "Open Notes"), "SUPER + SHIFT + N" },
+      { L("Nota clip", "Clip note"), "SUPER + ALT + N" },
+      { L("Toggle Nux", "Toggle Nux"), "SUPER + N" },
+      { L("Smart OCR", "Smart OCR"), "SUPER + ALT + T" },
+      { L("Captura región", "Region shot"), "SUPER + CTRL + S" },
+      { L("Portapapeles", "Clipboard"), "SUPER + V" },
+    } or {
+      { L("Notas (AHK)", "Notes (AHK)"), "Ctrl + Alt + N" },
+      { L("Rápida (AHK)", "Quick (AHK)"), "Win + Shift + N" },
+      { L("Captura", "Screenshot"), "Win + Shift + S" },
+      { L("Portapapeles", "Clipboard"), "Win + V" },
+      { L("Emoji", "Emoji"), "Win + ." },
+      { L("Tareas", "Task Mgr"), "Ctrl + Shift + Esc" },
+    }
+    local colW = math.floor((fullW - 6) / 2)
+    local leftItems, rightItems = {}, {}
+    for idx, sc in list do
+      local isCopied = (shortcutCopied == sc[2])
+      local rowNode = ui.row({
+        key = "sc-" .. shortcutOs .. "-" .. tostring(idx),
+        height = 17,
+        paddingH = 6,
+        radius = 6,
+        fill = isCopied and "#0b2e26" or "#12151cff",
+        border = isCopied and "#2dd4bf" or "#ffffff14",
+        borderWidth = 1,
+        justify = "space_between",
+        align = "center",
+        tooltip = L("Clic para copiar", "Click to copy"),
+        onClick = function()
+          noctalia.copyToClipboard(sc[2], "text/plain")
+          shortcutCopied = sc[2]
+          render()
+        end,
+      }, {
+        ui.label({ text = trunc(sc[1], 16), fontSize = 8, color = "#cbd5e1" }),
+        ui.label({ text = isCopied and L("Copiado", "Copied") or sc[2], fontSize = 7, fontWeight = "bold", color = isCopied and "#2dd4bf" or "#facc15" }),
+      })
+      if idx <= 3 then table.insert(leftItems, rowNode) else table.insert(rightItems, rowNode) end
+    end
+    content = ui.column({ key = "nt-sc-wrap", height = contentH, gap = 4, justify = "space_between" }, {
+      ui.row({ justify = "space_between", align = "center" }, {
+        ui.row({ gap = 4, align = "center" }, {
+          miniPill("sc-lin", "Linux", shortcutOs == "linux", function() shortcutOs = "linux"; shortcutCopied = ""; render() end, { h = 16, padH = 7, fontSize = 8 }),
+          miniPill("sc-win", "Windows", shortcutOs == "windows", function() shortcutOs = "windows"; shortcutCopied = ""; render() end, { h = 16, padH = 7, fontSize = 8 }),
+        }),
+        ui.label({ text = L("Clic para copiar atajo", "Click to copy shortcut"), fontSize = 7, color = "#64748b" }),
+      }),
+      ui.row({ gap = 6 }, {
+        ui.column({ width = colW, gap = 3 }, leftItems),
+        ui.column({ width = colW, gap = 3 }, rightItems),
+      }),
+    })
+  elseif noteMode == "edit" then
+    content = ui.column({
+      key = "nt-edit-card",
+      width = fullW,
+      height = contentH,
+      padding = 5,
+      gap = 4,
+      radius = 12,
+      fill = "#12151cff",
+      border = "#facc1540",
+      borderWidth = 1,
+      justify = "center",
+    }, {
+      ui.input({
+        key = "v3-note-t-" .. tostring(noteInputKey),
+        value = noteTitleDraft,
+        placeholder = L("Título de la nota…", "Note title…"),
+        onChange = function(val) noteTitleDraft = val end,
+        onSubmit = function(val) noteTitleDraft = val; saveNoteDraft() end,
+      }),
+      ui.input({
+        key = "v3-note-b-" .. tostring(noteInputKey),
+        value = noteBodyDraft,
+        placeholder = L("Idea, lista o plan…", "Idea, list or plan…"),
+        onChange = function(val) noteBodyDraft = val end,
+        onSubmit = function(val) noteBodyDraft = val; saveNoteDraft() end,
+      }),
+    })
+  elseif #notes == 0 then
+    content = ui.column({
+      key = "nt-empty",
+      width = fullW,
+      height = contentH,
+      radius = 12,
+      fill = "#0a0c12",
+      border = "#ffffff28",
+      borderWidth = 1,
+      align = "center",
+      justify = "center",
+      gap = 3,
+      tooltip = L("Crear primera nota", "Create first note"),
+      onClick = startNewNote,
+    }, {
+      ui.row({
+        key = "nt-empty-plus",
+        width = 28,
+        height = 28,
+        radius = 14,
+        fill = "#facc15",
+        border = "#fde047",
+        borderWidth = 1,
+        align = "center",
+        justify = "center",
+      }, {
+        ui.glyph({ name = "plus", size = 15, color = "#0f172a" }),
+      }),
+      ui.label({ text = L("Sin notas.", "No notes."), fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+      ui.label({ text = L("Ideas, listas y planes, guardados en este PC", "Ideas, lists and plans, saved on this PC"), fontSize = 8, color = "#94a3b8" }),
+    })
+  else
+    local selected = notes[1]
+    for _, n in notes do
+      if tostring(n.id) == selectedNoteId then selected = n; break end
+    end
+    selectedNoteId = tostring(selected.id or "")
+
+    local perPage = 3
+    local maxPage = math.max(1, math.ceil(#notes / perPage))
+    if notePage > maxPage then notePage = maxPage end
+    local startIdx = (notePage - 1) * perPage + 1
+    local listRows = {}
+    for i = startIdx, math.min(#notes, startIdx + perPage - 1) do
+      local n = notes[i]
+      local isSel = (tostring(n.id) == selectedNoteId)
+      table.insert(listRows, ui.row({
+        key = "nt-row-" .. tostring(n.id),
+        height = 18,
+        paddingH = 5,
+        gap = 3,
+        radius = 6,
+        fill = isSel and "#292512" or "#00000000",
+        border = isSel and "#facc1566" or "#00000000",
+        borderWidth = isSel and 1 or 0,
+        align = "center",
+        onClick = function() selectedNoteId = tostring(n.id); render() end,
+      }, {
+        n.pinned and ui.glyph({ name = "pin", size = 8, color = "#facc15" }) or ui.glyph({ name = "note", size = 8, color = isSel and "#facc15" or "#64748b" }),
+        ui.label({ text = trunc(tostring(n.title or ""), 16), fontSize = 8, fontWeight = isSel and "bold" or "normal", color = isSel and "#f8fafc" or "#cbd5e1", flexGrow = 1 }),
+      }))
+    end
+
+    local leftW = 128
+    local rightW = fullW - leftW - 6
+    local bodyTxt = tostring(selected.body or "")
+    local ts = tonumber(selected.updated_at) or os.time()
+    content = ui.row({ gap = 6, height = contentH }, {
+      ui.column({ width = leftW, height = contentH, padding = 5, gap = 2, radius = 12, fill = "#12151cff", border = "#ffffff18", borderWidth = 1, justify = "space_between" }, {
+        ui.column({ gap = 2 }, listRows),
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("%d/%d", notePage, maxPage), fontSize = 7, color = "#64748b" }),
+          ui.row({ gap = 2 }, {
+            miniIcon("nt-pg-p", "chevron-left", function() if notePage > 1 then notePage -= 1; render() end end, { box = 14, size = 9, color = notePage > 1 and "#e2e8f0" or "#475569" }),
+            miniIcon("nt-pg-n", "chevron-right", function() if notePage < maxPage then notePage += 1; render() end end, { box = 14, size = 9, color = notePage < maxPage and "#e2e8f0" or "#475569" }),
+          }),
+        }),
+      }),
+      ui.column({ width = rightW, height = contentH, padding = 6, gap = 2, radius = 12, fill = "#12151cff", border = "#ffffff18", borderWidth = 1, justify = "space_between" }, {
+        ui.column({ gap = 2 }, {
+          ui.row({ justify = "space_between", align = "center", gap = 4 }, {
+            ui.label({ text = trunc(tostring(selected.title or ""), 24), fontSize = 10, fontWeight = "bold", color = "#f8fafc", flexGrow = 1 }),
+            ui.label({ text = os.date("%d/%m", ts), fontSize = 7, color = "#64748b" }),
+          }),
+          ui.label({
+            text = bodyTxt ~= "" and trunc(bodyTxt, 76) or L("Sin detalle. Pulsa Editar.", "No body. Click Edit."),
+            fontSize = 8,
+            color = bodyTxt ~= "" and "#cbd5e1" or "#64748b",
+            maxLines = 2,
+          }),
+        }),
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.row({ gap = 3 }, {
+            miniPill("nt-edit", L("Editar", "Edit"), false, function() startEditNote(selected) end, { h = 17, padH = 6, fontSize = 8, glyph = "pencil", glyphSize = 8 }),
+            miniIcon("nt-cpy", "copy", function() sendService("note-copy", selected.id) end, { box = 17, size = 9, tooltip = L("Copiar", "Copy") }),
+            miniIcon("nt-pin", "pin", function() sendService("note-pin", selected.id) end, { box = 17, size = 9, color = selected.pinned and "#facc15" or "#94a3b8", tooltip = selected.pinned and L("Desfijar", "Unpin") or L("Fijar", "Pin") }),
+            miniIcon("nt-ext", "external-link", function() sendService("note-open-editor", selected.id) end, { box = 17, size = 9, tooltip = L("Abrir en editor", "Open in editor") }),
+          }),
+          miniIcon("nt-del", "trash", function() sendService("note-delete", selected.id) end, { box = 17, size = 9, color = "#94a3b8", tooltip = L("Borrar", "Delete") }),
+        }),
+      }),
+    })
+  end
+
+  return ui.column({ key = "nt-root", height = bodyH, gap = 4 }, {
+    header,
+    content,
+  })
+end
+
 local function renderTodo(cardW, bodyH)
   local doneCount = 0
   local filtered = {}
@@ -1639,6 +1949,7 @@ function render()
   elseif activeTab == "focus" then body = renderFocus(w, bodyH)
   elseif activeTab == "water" then body = renderWater(w, bodyH)
   elseif activeTab == "todo" then body = renderTodo(cardW, bodyH)
+  elseif activeTab == "notes" then body = renderNotes(cardW, bodyH)
   elseif activeTab == "widgets" then body = renderWidgets(cardW, bodyH)
   elseif activeTab == "shelf" then body = renderShelfAndClip(cardW, bodyH)
   elseif activeTab == "ask" then body = renderAsk()
@@ -1664,6 +1975,7 @@ function render()
         tabBtn("focus", "clock", "Pomodoro"),
         tabBtn("water", "droplet", "Agua & Termo"),
         tabBtn("todo", "checkbox", "Todo"),
+        tabBtn("notes", "notes", L("Notas", "Notes")),
         tabBtn("widgets", "layout-grid", "Widgets"),
         tabBtn("shelf", "folders", "Shelf & Clip"),
         tabBtn("ask", "sparkles", "Ask & Translate"),
@@ -1697,6 +2009,8 @@ noctalia.state.watch("pomo_running", function() if activeTab == "focus" then ren
 noctalia.state.watch("cfg_posture_enabled", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("cfg_posture_interval", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("todos_json", function() if activeTab == "todo" or activeTab == "calendar" or activeTab == "widgets" then render() end end)
+noctalia.state.watch("notes_json", function() if activeTab == "notes" then render() end end)
+noctalia.state.watch("last_note_id", function(v) if v and v ~= "" then selectedNoteId = tostring(v) end end)
 noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_configured", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
@@ -1743,6 +2057,12 @@ noctalia.state.watch("notch_cmd_seq", function()
       activeTab = "water"; waterSub = "settings"
     elseif tgt == "water" then
       activeTab = "water"; waterSub = "main"
+    elseif tgt == "notes-new" then
+      activeTab = "notes"; startNewNote(); return
+    elseif tgt == "notes-shortcuts" then
+      activeTab = "notes"; noteMode = "shortcuts"
+    elseif tgt == "notes" then
+      activeTab = "notes"; noteMode = "list"
     elseif tgt == "settings-water" then
       activeTab = "settings"; settingsSub = "water"
     elseif tgt == "settings-gcal" then

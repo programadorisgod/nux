@@ -49,6 +49,7 @@ function onQuery(query)
     rows = {
       { id = "water:250", title = "+250 ml agua", subtitle = "Registrar vaso de agua en Nux", glyph = "droplet" },
       { id = "pomo:25", title = "Iniciar Pomodoro (25 min)", subtitle = "Arranca sesión de foco en el notch", glyph = "clock" },
+      { id = "notes:", title = "Notas rápidas", subtitle = "Abrir pestaña de notas locales en Nux", glyph = "notes" },
       { id = "ocr:", title = "Smart OCR", subtitle = "Capturar texto de pantalla offline (grim+slurp+tesseract)", glyph = "scan" },
       { id = "open:", title = "Abrir Nux", subtitle = "Desplegar panel completo", glyph = "layout-navbar" },
     }
@@ -71,6 +72,11 @@ function onQuery(query)
     table.insert(rows, { id = "water:" .. ml, title = "Registrar +" .. ml .. " ml de agua", subtitle = "Water tracker local", glyph = "droplet" })
   end
 
+  local noteTxt = q:match("^nota%s+(.+)$") or q:match("^note%s+(.+)$")
+  if noteTxt then
+    table.insert(rows, { id = "note:" .. noteTxt, title = "Guardar nota: " .. noteTxt, subtitle = "Enter para guardar en ~/.local/state/nux/notes.json", glyph = "notes" })
+  end
+
   table.insert(rows, { id = "ai:" .. q, title = "Ask Nux: " .. q, subtitle = "Router híbrido: Cactus Needle 3 → Gemini BYOK", glyph = "sparkles" })
   launcher.setResults(query, rows)
 end
@@ -81,6 +87,11 @@ function onActivate(id)
     sendService("water-add", val)
   elseif kind == "pomo" then
     sendService("pomo-start", val)
+  elseif kind == "notes" then
+    sendService("notch-tab", "notes")
+  elseif kind == "note" then
+    sendService("note-add", val)
+    noctalia.notify("Nux", "Nota guardada: " .. val)
   elseif kind == "ocr" then
     sendService("ocr", "")
   elseif kind == "open" then

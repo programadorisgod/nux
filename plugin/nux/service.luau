@@ -12,6 +12,8 @@ local STATE_DIR = (noctalia.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state"
 local PREFS_FILE = STATE_DIR .. "/ui-prefs.json"
 local WATER_FILE = STATE_DIR .. "/water.json"
 local TODO_FILE = STATE_DIR .. "/todos.json"
+local NOTES_FILE = STATE_DIR .. "/notes.json"
+local NOTES_DIR = STATE_DIR .. "/notes"
 local SHELF_FILE = STATE_DIR .. "/shelf.json"
 local FOCUS_FILE = STATE_DIR .. "/focus-history.json"
 local WEATHER_CACHE = STATE_DIR .. "/weather-cache.json"
@@ -425,6 +427,118 @@ local function clearDoneTodos()
   todos = nextList
   saveJson(TODO_FILE, todos)
   publishTodos()
+end
+
+-- ── Notas Rápidas (locales en notes.json) ────────────────────────────────────
+local notes = loadJson(NOTES_FILE, {})
+
+local function sortNotes()
+  table.sort(notes, function(a, b)
+    local pa = (a.pinned == true) and 1 or 0
+    local pb = (b.pinned == true) and 1 or 0
+    if pa ~= pb then return pa > pb end
+    return (tonumber(a.updated_at) or 0) > (tonumber(b.updated_at) or 0)
+  end)
+end
+
+local function publishNotes()
+  sortNotes()
+  noctalia.state.set("notes_json", noctalia.json.encode(notes) or "[]")
+end
+
+local function addNote(rawTitle, rawBody)
+  local title = noctalia.string.trim(rawTitle or "")
+  local body = noctalia.string.trim(rawBody or "")
+  if title == "" and body == "" then return nil end
+  if title == "" then
+    local firstLine, rest = body:match("^([^\r\n]+)\r?\n?(.*)$")
+    title = (firstLine or body):sub(1, 60)
+    if rest and rest ~= "" then body = noctalia.string.trim(rest) end
+  end
+  local newId = tostring(os.time()) .. "-" .. tostring(math.random(100, 999))
+  table.insert(notes, 1, {
+    id = newId,
+    title = title,
+    body = body,
+    pinned = false,
+    updated_at = os.time(),
+  })
+  noctalia.state.set("last_note_id", newId)
+  saveJson(NOTES_FILE, notes)
+  publishNotes()
+  return newId
+end
+
+local function updateNote(id, rawTitle, rawBody)
+  local cleanTitle = noctalia.string.trim(rawTitle or "")
+  local cleanBody = noctalia.string.trim(rawBody or "")
+  if cleanTitle == "" and cleanBody == "" then return end
+  if cleanTitle == "" then cleanTitle = cleanBody:sub(1, 60) end
+  for _, item in notes do
+    if item.id == id then
+      item.title = cleanTitle
+      item.body = cleanBody
+      item.updated_at = os.time()
+      break
+    end
+  end
+  saveJson(NOTES_FILE, notes)
+  publishNotes()
+end
+
+local function togglePinNote(id)
+  for _, item in notes do
+    if item.id == id then
+      item.pinned = not (item.pinned == true)
+      break
+    end
+  end
+  saveJson(NOTES_FILE, notes)
+  publishNotes()
+end
+
+local function removeNote(id)
+  local nextList = {}
+  for _, item in notes do
+    if item.id ~= id then
+      table.insert(nextList, item)
+    end
+  end
+  notes = nextList
+  saveJson(NOTES_FILE, notes)
+  publishNotes()
+end
+
+local function findNote(id)
+  for _, item in notes do
+    if item.id == id then return item end
+  end
+  return nil
+end
+
+local function copyNote(id)
+  local item = findNote(id)
+  if not item then return end
+  local text = item.title or ""
+  if item.body and item.body ~= "" then
+    text = text .. "\n" .. item.body
+  end
+  noctalia.copyToClipboard(text, "text/plain")
+  noctalia.notify("Nux", "Nota copiada")
+end
+
+local function openNoteInEditor(id)
+  local item = findNote(id)
+  if not item then return end
+  noctalia.mkdirAll(NOTES_DIR)
+  local safeId = tostring(item.id or "note"):gsub("[^%w%-_]", "")
+  local path = NOTES_DIR .. "/" .. safeId .. ".md"
+  local content = "# " .. (item.title or "Nota") .. "\n\n" .. (item.body or "") .. "\n"
+  noctalia.writeFile(path, content)
+  local sh = 'ED="${EDITOR:-}"; [ -z "$ED" ] && for c in nvim micro nano vi; do command -v "$c" >/dev/null 2>&1 && ED="$c" && break; done; '
+    .. 'TRM="${TERMINAL:-}"; [ -z "$TRM" ] && for c in kitty foot alacritty ghostty; do command -v "$c" >/dev/null 2>&1 && TRM="$c" && break; done; '
+    .. '[ -n "$TRM" ] && [ -n "$ED" ] && setsid "$TRM" -e "$ED" "$1" >/dev/null 2>&1 &'
+  noctalia.runAsync({ "sh", "-c", sh, "nux-note-edit", path })
 end
 
 -- ── Shelf (archivos temporales con validación + tamaño) ──────────────────────
@@ -1199,6 +1313,7 @@ local function boot()
   publishPrefs()
   publishWater()
   publishTodos()
+  publishNotes()
   publishShelf()
   publishFocusHist()
   publishPomo()
@@ -1495,6 +1610,27 @@ function onIpc(event, payload)
   elseif event == "todo-toggle" then toggleTodo(payload)
   elseif event == "todo-remove" then removeTodo(payload)
   elseif event == "todo-clear-done" then clearDoneTodos()
+  elseif event == "note-add" then
+    local p = tostring(payload or "")
+    local t, b = p:match("^([^|]*)|(.*)$")
+    if t ~= nil then addNote(t, b) else addNote(p, "") end
+  elseif event == "note-update" then
+    local nid, t, b = tostring(payload or ""):match("^([^|]+)|([^|]*)|(.*)$")
+    if nid then updateNote(nid, t, b) end
+  elseif event == "note-pin" then togglePinNote(payload)
+  elseif event == "note-delete" then removeNote(payload)
+  elseif event == "note-copy" then copyNote(payload)
+  elseif event == "note-open-editor" then openNoteInEditor(payload)
+  elseif event == "note-quick-clip" then
+    local txt = noctalia.string.trim(noctalia.clipboardText() or "")
+    if txt ~= "" then
+      local first, rest = txt:match("^([^\r\n]+)\r?\n?(.*)$")
+      local title = (first or txt):sub(1, 60)
+      addNote(title, rest or "")
+      openExpanded("notes", true)
+    else
+      openExpanded("notes-new", true)
+    end
   elseif event == "shelf-add" then addShelfItem(payload)
   elseif event == "shelf-add-clip" then addShelfItem(noctalia.clipboardText() or "")
   elseif event == "shelf-remove" then removeShelfItem(payload)
