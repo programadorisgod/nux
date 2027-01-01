@@ -1261,7 +1261,7 @@ local function runSmartOcr()
       notifyMissingDeps("ocr", parsed)
       return
     end
-    noctalia.runAsync({ "bash", "-c", [[
+    noctalia.runAsync({ "bash", "-c", [=[
       if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1 || ! command -v tesseract >/dev/null 2>&1 || ! command -v wl-copy >/dev/null 2>&1; then
         exit 44
       fi
@@ -1279,7 +1279,7 @@ local function runSmartOcr()
       if [ -z "$clean" ]; then exit 3; fi
       printf '%s' "$clean" | wl-copy
       printf '%s' "$clean"
-    ]] }, function(res)
+    ]=] }, function(res)
       if res.exitCode == 130 then
         return -- usuario canceló selección en slurp con Escape
       elseif res.exitCode == 0 then
