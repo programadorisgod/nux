@@ -112,9 +112,13 @@ end
 
 local function getDims()
   local preset = tostring(noctalia.state.get("cfg_notch_size") or "medium")
-  if preset == "small" then return 486, 186, 224
-  elseif preset == "large" then return 596, 214, 279 end
-  return 536, 198, 249
+  if preset == "small" then return 384, 142, 180
+  elseif preset == "large" then return 468, 166, 222 end
+  return 416, 150, 196
+end
+
+local function getBodyH(h)
+  return math.max(92, (tonumber(h) or 150) - 43)
 end
 
 local function getShellFill()
@@ -375,10 +379,10 @@ end
 local function tabBtn(id, glyph, tip)
   local active = activeTab == id
   return ui.row({
-    radius = 8,
+    radius = 7,
     fill = active and "#1f2937" or "#00000000",
-    paddingH = 6,
-    paddingV = 4,
+    paddingH = 4,
+    paddingV = 3,
     align = "center",
     tooltip = tip,
     onClick = function()
@@ -392,7 +396,57 @@ local function tabBtn(id, glyph, tip)
       render()
     end,
   }, {
-    ui.glyph({ name = glyph, size = 14, color = active and "#f8fafc" or "#6b7280" }),
+    ui.glyph({ name = glyph, size = 12, color = active and "#f8fafc" or "#6b7280" }),
+  })
+end
+
+local function miniPill(key, text, active, onClickFn, opts)
+  local o = opts or {}
+  local h = o.h or 18
+  local fill = o.fill or (active and "#1d8cf8" or "#181c24")
+  local border = o.border or (active and "#38bdf8" or "#ffffff16")
+  local color = o.color or (active and "#f8fafc" or "#cbd5e1")
+  local kids = {}
+  if o.glyph then
+    table.insert(kids, ui.glyph({ name = o.glyph, size = o.glyphSize or 9, color = o.glyphColor or color }))
+  end
+  if text and text ~= "" then
+    table.insert(kids, ui.label({ text = text, fontSize = o.fontSize or 8, fontWeight = active and "bold" or "normal", color = color }))
+  end
+  return ui.row({
+    key = key,
+    height = h,
+    paddingH = o.padH or 7,
+    gap = 3,
+    radius = o.radius or math.floor(h / 2),
+    fill = fill,
+    border = border,
+    borderWidth = 1,
+    align = "center",
+    justify = "center",
+    tooltip = o.tooltip,
+    onClick = onClickFn,
+  }, kids)
+end
+
+local function miniIcon(key, glyph, onClickFn, opts)
+  local o = opts or {}
+  local sz = o.box or 16
+  local active = o.active == true
+  return ui.row({
+    key = key,
+    width = sz,
+    height = sz,
+    radius = o.radius or math.floor(sz / 2),
+    fill = o.fill or (active and "#1d8cf8" or "#00000000"),
+    border = o.border or (active and "#38bdf8" or "#00000000"),
+    borderWidth = (o.border or active) and 1 or 0,
+    align = "center",
+    justify = "center",
+    tooltip = o.tooltip,
+    onClick = onClickFn,
+  }, {
+    ui.glyph({ name = glyph, size = o.size or 10, color = o.color or (active and "#f8fafc" or "#94a3b8") }),
   })
 end
 
@@ -400,9 +454,9 @@ local function darkCard(w, h, children, onClickFn)
   return ui.column({
     width = w,
     height = h,
-    padding = 10,
-    gap = 6,
-    radius = 14,
+    padding = 7,
+    gap = 4,
+    radius = 12,
     fill = "#12151cff",
     border = "#ffffff18",
     borderWidth = 1,
@@ -411,20 +465,14 @@ local function darkCard(w, h, children, onClickFn)
 end
 
 -- ── Widgets interactivos (datos reales, cero barras ficticias) ───────────────
-local function renderWidgetCard(kind, cardW, slotKey)
-  local cardH = 126
-  local header = ui.row({ justify = "space_between", align = "center" }, {
-    ui.label({ text = kind:upper(), fontSize = 9, fontWeight = "bold", color = "#6b7280" }),
-    ui.button({
-      glyph = "arrows-exchange",
-      glyphSize = 10,
-      variant = "ghost",
-      tooltip = "Cambiar widget",
-      onClick = function()
-        local nxt = nextWidget(kind)
-        setPref(slotKey == "a" and "widget_slot_a" or "widget_slot_b", nxt)
-      end,
-    }),
+local function renderWidgetCard(kind, cardW, slotKey, bodyH)
+  local cardH = bodyH or 107
+  local header = ui.row({ justify = "space_between", align = "center", height = 13 }, {
+    ui.label({ text = kind:upper(), fontSize = 8, fontWeight = "bold", color = "#6b7280" }),
+    miniIcon("w-sw-" .. slotKey, "arrows-exchange", function()
+      local nxt = nextWidget(kind)
+      setPref(slotKey == "a" and "widget_slot_a" or "widget_slot_b", nxt)
+    end, { box = 14, size = 9, color = "#64748b", tooltip = "Cambiar widget" }),
   })
 
   if kind == "system" then
@@ -451,60 +499,53 @@ local function renderWidgetCard(kind, cardW, slotKey)
     return ui.column({
       width = cardW,
       height = cardH,
-      paddingH = 10,
-      paddingV = 7,
-      gap = 4,
-      radius = 14,
+      paddingH = 8,
+      paddingV = 5,
+      gap = 2,
+      radius = 12,
       fill = "#12151cff",
       border = "#ffffff18",
       borderWidth = 1,
       justify = "space_between",
       onClick = function() noctalia.runAsync({ "kitty", "-e", "btop" }) end,
     }, {
-      ui.row({ height = 14, justify = "space_between", align = "center" }, {
-        ui.row({ gap = 6, align = "center" }, {
-          ui.label({ text = "SYSTEM", fontSize = 9, fontWeight = "bold", color = "#6b7280" }),
-          ui.label({ text = secTemp .. " · load " .. tostring(sysInfo.load1 or "0.0"), fontSize = 8, color = "#64748b" }),
-        }),
-        ui.button({
-          glyph = "arrows-exchange",
-          glyphSize = 10,
-          controlSize = "sm",
-          variant = "ghost",
-          tooltip = "Cambiar widget",
-          onClick = function()
-            local nxt = nextWidget(kind)
-            setPref(slotKey == "a" and "widget_slot_a" or "widget_slot_b", nxt)
-          end,
-        }),
-      }),
-      ui.column({ gap = 2 }, {
-        ui.row({ justify = "space_between", align = "center" }, {
-          ui.label({ text = string.format("CPU %d°C", cpuC), fontSize = 9, fontWeight = "bold", color = cpuC >= 78 and "#f87171" or "#f8fafc" }),
-          ui.label({ text = tostring(cpuPct) .. "%", fontSize = 8, color = "#94a3b8" }),
-        }),
-        ui.progress({ progress = cpuBar, height = 3, radius = 2, fill = cpuC >= 78 and "#f87171" or "#38bdf8", track = "#ffffff1c" }),
-      }),
-      ui.column({ gap = 2 }, {
-        ui.row({ justify = "space_between", align = "center" }, {
-          ui.label({ text = string.format("RAM %.1f/%.1fG", usedG, totG), fontSize = 9, fontWeight = "bold", color = "#e2e8f0" }),
-          ui.label({ text = tostring(math.floor(ramPct * 100)) .. "%", fontSize = 8, color = "#94a3b8" }),
-        }),
-        ui.progress({ progress = ramPct, height = 3, radius = 2, fill = ramPct > 0.85 and "#f59e0b" or "#a78bfa", track = "#ffffff1c" }),
-      }),
-      ui.column({ gap = 2 }, {
-        ui.row({ justify = "space_between", align = "center" }, {
-          ui.label({ text = string.format("Disco %d/%dG", dUsed, dTot), fontSize = 9, fontWeight = "bold", color = "#e2e8f0" }),
-          ui.label({ text = tostring(dPct) .. "%", fontSize = 8, color = "#94a3b8" }),
-        }),
-        ui.progress({ progress = dBar, height = 3, radius = 2, fill = dPct > 85 and "#f87171" or "#22c55e", track = "#ffffff1c" }),
-      }),
-      ui.row({ height = 14, justify = "space_between", align = "center" }, {
+      ui.row({ height = 12, justify = "space_between", align = "center" }, {
         ui.row({ gap = 4, align = "center" }, {
-          ui.glyph({ name = "network", size = 10, color = netIface == "offline" and "#f87171" or "#38bdf8" }),
-          ui.label({ text = trunc(netIface, 10), fontSize = 9, color = "#cbd5e1" }),
+          ui.label({ text = "SYSTEM", fontSize = 8, fontWeight = "bold", color = "#6b7280" }),
+          ui.label({ text = secTemp .. " · " .. tostring(sysInfo.load1 or "0.0"), fontSize = 7, color = "#64748b" }),
         }),
-        ui.label({ text = "↓" .. fmtRate(rxK) .. "  ↑" .. fmtRate(txK), fontSize = 9, fontWeight = "bold", color = "#7dd3fc" }),
+        miniIcon("w-sw-sys-" .. slotKey, "arrows-exchange", function()
+          local nxt = nextWidget(kind)
+          setPref(slotKey == "a" and "widget_slot_a" or "widget_slot_b", nxt)
+        end, { box = 14, size = 9, color = "#64748b", tooltip = "Cambiar widget" }),
+      }),
+      ui.column({ gap = 1 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("CPU %d°C", cpuC), fontSize = 8, fontWeight = "bold", color = cpuC >= 78 and "#f87171" or "#f8fafc" }),
+          ui.label({ text = tostring(cpuPct) .. "%", fontSize = 7, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = cpuBar, height = 2, radius = 1, fill = cpuC >= 78 and "#f87171" or "#38bdf8", track = "#ffffff1c" }),
+      }),
+      ui.column({ gap = 1 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("RAM %.1f/%.1fG", usedG, totG), fontSize = 8, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.label({ text = tostring(math.floor(ramPct * 100)) .. "%", fontSize = 7, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = ramPct, height = 2, radius = 1, fill = ramPct > 0.85 and "#f59e0b" or "#a78bfa", track = "#ffffff1c" }),
+      }),
+      ui.column({ gap = 1 }, {
+        ui.row({ justify = "space_between", align = "center" }, {
+          ui.label({ text = string.format("Disco %d/%dG", dUsed, dTot), fontSize = 8, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.label({ text = tostring(dPct) .. "%", fontSize = 7, color = "#94a3b8" }),
+        }),
+        ui.progress({ progress = dBar, height = 2, radius = 1, fill = dPct > 85 and "#f87171" or "#22c55e", track = "#ffffff1c" }),
+      }),
+      ui.row({ height = 12, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 3, align = "center" }, {
+          ui.glyph({ name = "network", size = 9, color = netIface == "offline" and "#f87171" or "#38bdf8" }),
+          ui.label({ text = trunc(netIface, 9), fontSize = 8, color = "#cbd5e1" }),
+        }),
+        ui.label({ text = "↓" .. fmtRate(rxK) .. " ↑" .. fmtRate(txK), fontSize = 8, fontWeight = "bold", color = "#7dd3fc" }),
       }),
     })
   elseif kind == "water" then
@@ -512,17 +553,17 @@ local function renderWidgetCard(kind, cardW, slotKey)
     local bRatio = math.max(0, math.min(1, bottleRem / bottleMax))
     local litDots = math.floor(ratio * 8 + 0.5)
     local dots = {}
-    for i = 1, 8 do table.insert(dots, ui.box({ width = 14, height = 7, radius = 3, fill = i <= litDots and "#28b6f6" or "#263042" })) end
+    for i = 1, 8 do table.insert(dots, ui.box({ width = 11, height = 5, radius = 2, fill = i <= litDots and "#28b6f6" or "#263042" })) end
     return darkCard(cardW, cardH, {
       header,
-      ui.row({ gap = 10, align = "center" }, {
-        ui.column({ width = 32, height = 56, radius = 8, fill = "#162235", border = sipsLeft == 0 and "#f59e0b" or "#28b6f666", borderWidth = 1, justify = "end", padding = 2 }, {
-          ui.box({ width = 26, height = math.max(4, math.floor(bRatio * 48)), radius = 5, fill = sipsLeft == 0 and "#f59e0b" or "#28b6f6" }),
+      ui.row({ gap = 8, align = "center", flexGrow = 1 }, {
+        ui.column({ width = 24, height = 44, radius = 6, fill = "#162235", border = sipsLeft == 0 and "#f59e0b" or "#28b6f666", borderWidth = 1, justify = "end", padding = 2 }, {
+          ui.box({ width = 18, height = math.max(4, math.floor(bRatio * 36)), radius = 4, fill = sipsLeft == 0 and "#f59e0b" or "#28b6f6" }),
         }),
-        ui.column({ gap = 4, flexGrow = 1 }, {
-          ui.label({ text = fmtLiters(waterMl) .. " L", fontSize = 20, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = string.format("Termo %d/%d · en %dm", bottleRem, bottleMax, math.max(0, math.floor(nextInSec / 60))), fontSize = 9, color = "#94a3b8" }),
-          ui.row({ gap = 3 }, dots),
+        ui.column({ gap = 3, flexGrow = 1 }, {
+          ui.label({ text = fmtLiters(waterMl) .. " L", fontSize = 16, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = string.format("%d/%d · en %dm", bottleRem, bottleMax, math.max(0, math.floor(nextInSec / 60))), fontSize = 8, color = "#94a3b8" }),
+          ui.row({ gap = 2 }, dots),
         }),
       }),
     }, function() activeTab = "water"; triggerTabAnim(); render() end)
@@ -542,30 +583,30 @@ local function renderWidgetCard(kind, cardW, slotKey)
     end
     for i = 1, 7 do
       local v = rawVals[i]
-      local bh = v > 0 and math.max(6, math.floor((v / maxM) * 44)) or 4
-      table.insert(bars, ui.box({ width = 8, height = bh, radius = 3, fill = (i == 7 and v > 0) and "#a78bfa" or (v > 0 and "#5b4f8c" or "#262a36") }))
+      local bh = v > 0 and math.max(5, math.floor((v / maxM) * 34)) or 3
+      table.insert(bars, ui.box({ width = 6, height = bh, radius = 2, fill = (i == 7 and v > 0) and "#a78bfa" or (v > 0 and "#5b4f8c" or "#262a36") }))
     end
     return darkCard(cardW, cardH, {
       header,
       ui.row({ justify = "space_between", align = "end", flexGrow = 1 }, {
-        ui.column({ gap = 2 }, {
-          ui.label({ text = string.format("%dh %dm", math.floor(minsToday / 60), minsToday % 60), fontSize = 18, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = tostring(sessToday) .. " ses. · últimos 7 d", fontSize = 9, color = "#94a3b8" }),
+        ui.column({ gap = 1 }, {
+          ui.label({ text = string.format("%dh %dm", math.floor(minsToday / 60), minsToday % 60), fontSize = 15, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = tostring(sessToday) .. " ses. · 7 d", fontSize = 8, color = "#94a3b8" }),
         }),
-        ui.row({ gap = 4, align = "end", height = 46 }, bars),
+        ui.row({ gap = 3, align = "end", height = 36 }, bars),
       }),
     }, function() activeTab = "focus"; triggerTabAnim(); render() end)
   elseif kind == "clock" then
     return darkCard(cardW, cardH, {
       header,
-      ui.column({ gap = 8, justify = "center", flexGrow = 1 }, {
+      ui.column({ gap = 5, justify = "center", flexGrow = 1 }, {
         ui.row({ justify = "space_between", align = "center" }, {
-          ui.column({ gap = 1 }, { ui.label({ text = "Londres", fontSize = 11, fontWeight = "bold", color = "#f8fafc" }), ui.label({ text = "UTC+0", fontSize = 9, color = "#64748b" }) }),
-          ui.label({ text = worldTime(0), fontSize = 18, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.column({ gap = 0 }, { ui.label({ text = "Londres", fontSize = 9, fontWeight = "bold", color = "#f8fafc" }), ui.label({ text = "UTC+0", fontSize = 7, color = "#64748b" }) }),
+          ui.label({ text = worldTime(0), fontSize = 15, fontWeight = "bold", color = "#e2e8f0" }),
         }),
         ui.row({ justify = "space_between", align = "center" }, {
-          ui.column({ gap = 1 }, { ui.label({ text = "Tokio", fontSize = 11, fontWeight = "bold", color = "#f8fafc" }), ui.label({ text = "UTC+9", fontSize = 9, color = "#64748b" }) }),
-          ui.label({ text = worldTime(9), fontSize = 18, fontWeight = "bold", color = "#e2e8f0" }),
+          ui.column({ gap = 0 }, { ui.label({ text = "Tokio", fontSize = 9, fontWeight = "bold", color = "#f8fafc" }), ui.label({ text = "UTC+9", fontSize = 7, color = "#64748b" }) }),
+          ui.label({ text = worldTime(9), fontSize = 15, fontWeight = "bold", color = "#e2e8f0" }),
         }),
       }),
     })
@@ -574,13 +615,13 @@ local function renderWidgetCard(kind, cardW, slotKey)
     local isAc = battery.present ~= true
     return darkCard(cardW, cardH, {
       header,
-      ui.row({ gap = 12, align = "center", flexGrow = 1 }, {
-        ui.row({ width = 54, height = 54, radius = 27, fill = "#0c1f14", border = "#22c55e", borderWidth = 4, align = "center", justify = "center" }, {
-          ui.glyph({ name = isAc and "plug" or "bolt", size = 18, color = "#4ade80" }),
+      ui.row({ gap = 10, align = "center", flexGrow = 1 }, {
+        ui.row({ width = 42, height = 42, radius = 21, fill = "#0c1f14", border = "#22c55e", borderWidth = 3, align = "center", justify = "center" }, {
+          ui.glyph({ name = isAc and "plug" or "bolt", size = 15, color = "#4ade80" }),
         }),
-        ui.column({ gap = 2 }, {
-          ui.label({ text = isAc and "AC" or (tostring(pct) .. "%"), fontSize = 20, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = isAc and "Escritorio conectado" or tostring(battery.status or ""), fontSize = 10, color = "#4ade80" }),
+        ui.column({ gap = 1 }, {
+          ui.label({ text = isAc and "AC" or (tostring(pct) .. "%"), fontSize = 16, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = isAc and "Conectado" or tostring(battery.status or ""), fontSize = 8, color = "#4ade80" }),
         }),
       }),
     })
@@ -588,12 +629,12 @@ local function renderWidgetCard(kind, cardW, slotKey)
     local mName, mLit, mDays = moonInfo()
     return darkCard(cardW, cardH, {
       header,
-      ui.row({ gap = 12, align = "center", flexGrow = 1 }, {
-        ui.box({ width = 46, height = 46, radius = 23, fill = "#efe9d8", border = "#64748b44", borderWidth = 1 }),
-        ui.column({ gap = 2 }, {
-          ui.label({ text = mName, fontSize = 12, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = tostring(mLit) .. "% iluminada", fontSize = 10, color = "#cbd5e1" }),
-          ui.label({ text = "Luna llena en " .. tostring(mDays) .. " d", fontSize = 9, color = "#64748b" }),
+      ui.row({ gap = 10, align = "center", flexGrow = 1 }, {
+        ui.box({ width = 36, height = 36, radius = 18, fill = "#efe9d8", border = "#64748b44", borderWidth = 1 }),
+        ui.column({ gap = 1 }, {
+          ui.label({ text = mName, fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = tostring(mLit) .. "% iluminada", fontSize = 8, color = "#cbd5e1" }),
+          ui.label({ text = "Llena en " .. tostring(mDays) .. " d", fontSize = 8, color = "#64748b" }),
         }),
       }),
     })
@@ -601,108 +642,109 @@ local function renderWidgetCard(kind, cardW, slotKey)
     local days, pct, yr = newYearCountdown()
     return darkCard(cardW, cardH, {
       header,
-      ui.row({ gap = 10, align = "center", flexGrow = 1 }, {
-        ui.row({ width = 52, height = 46, radius = 10, fill = "#1e1b2e", align = "center", justify = "center" }, {
-          ui.label({ text = tostring(days), fontSize = 20, fontWeight = "bold", color = "#c4b5fd" }),
+      ui.row({ gap = 8, align = "center", flexGrow = 1 }, {
+        ui.row({ width = 42, height = 36, radius = 8, fill = "#1e1b2e", align = "center", justify = "center" }, {
+          ui.label({ text = tostring(days), fontSize = 16, fontWeight = "bold", color = "#c4b5fd" }),
         }),
         ui.column({ gap = 1 }, {
-          ui.label({ text = "días", fontSize = 12, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = "para " .. yr, fontSize = 10, color = "#94a3b8" }),
+          ui.label({ text = "días", fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = "para " .. yr, fontSize = 8, color = "#94a3b8" }),
         }),
       }),
-      ui.progress({ progress = pct, height = 5, radius = 3, fill = "#a78bfa", track = "#ffffff1e" }),
+      ui.progress({ progress = pct, height = 4, radius = 2, fill = "#a78bfa", track = "#ffffff1e" }),
     })
   else
     local pName, pTime, pIn = prayerApprox()
     return darkCard(cardW, cardH, {
       header,
-      ui.column({ gap = 2, flexGrow = 1, justify = "center" }, {
-        ui.label({ text = pName, fontSize = 18, fontWeight = "bold", color = "#f8fafc" }),
-        ui.label({ text = pTime, fontSize = 12, color = "#e2e8f0" }),
-        ui.label({ text = pIn, fontSize = 10, color = "#38bdf8" }),
+      ui.column({ gap = 1, flexGrow = 1, justify = "center" }, {
+        ui.label({ text = pName, fontSize = 15, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = pTime, fontSize = 10, color = "#e2e8f0" }),
+        ui.label({ text = pIn, fontSize = 8, color = "#38bdf8" }),
       }),
-      ui.progress({ progress = 0.62, height = 4, radius = 2, fill = "#38bdf8", track = "#ffffff1e" }),
+      ui.progress({ progress = 0.62, height = 3, radius = 2, fill = "#38bdf8", track = "#ffffff1e" }),
     })
   end
 end
 
 -- ── Vistas principales (revisadas y sin datos ficticios) ─────────────────────
 local function renderMedia(w)
+  local innerW = w - 16
   local hasTrack = media.title and media.title ~= ""
   local posS = tonumber(media.pos_s) or 0
   local lenS = tonumber(media.len_s) or 0
   local prog = lenS > 0 and math.max(0, math.min(1, posS / lenS)) or 0
   local volStr = (media.muted and "Mute" or (tostring(tonumber(media.vol) or 0) .. "%"))
   local tempStr = (weather and weather.temp_c ~= nil) and string.format("%.0f°C", weather.temp_c) or "--°"
-  local subLine = mediaLyric ~= "" and trunc(mediaLyric, 52)
+  local subLine = mediaLyric ~= "" and trunc(mediaLyric, 46)
     or (lenS > 0 and (fmtTime(posS) .. " / " .. fmtTime(lenS)) or ("Clima: " .. tempStr .. " · Vol " .. volStr))
 
-  return ui.column({ gap = 10, flexGrow = 1, justify = "space_between" }, {
-    ui.row({ gap = 12, align = "center" }, {
-      ui.row({ width = 54, height = 54, radius = 14, fill = "#141c2b", border = media.playing and "#38bdf866" or "#ffffff1c", borderWidth = 1, align = "center", justify = "center" }, {
-        ui.glyph({ name = media.playing and "disc" or "music", size = 24, color = media.playing and "#38bdf8" or "#64748b" }),
+  return ui.column({ gap = 6, flexGrow = 1, justify = "space_between" }, {
+    ui.row({ gap = 9, align = "center" }, {
+      ui.row({ width = 42, height = 42, radius = 11, fill = "#141c2b", border = media.playing and "#38bdf866" or "#ffffff1c", borderWidth = 1, align = "center", justify = "center" }, {
+        ui.glyph({ name = media.playing and "disc" or "music", size = 19, color = media.playing and "#38bdf8" or "#64748b" }),
       }),
-      ui.column({ gap = 3, flexGrow = 1 }, {
-        ui.label({ text = hasTrack and trunc(media.title, 34) or "Sin reproducción", fontWeight = "bold", fontSize = 14, color = "#f8fafc" }),
-        ui.label({ text = hasTrack and trunc(media.artist ~= "" and media.artist or media.player, 30) or ("MPRIS en espera · " .. tempStr), fontSize = 11, color = "#94a3b8" }),
-        ui.label({ text = subLine, fontSize = 10, color = mediaLyric ~= "" and "#7dd3fc" or "#64748b" }),
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = hasTrack and trunc(media.title, 30) or "Sin reproducción", fontWeight = "bold", fontSize = 12, color = "#f8fafc" }),
+        ui.label({ text = hasTrack and trunc(media.artist ~= "" and media.artist or media.player, 28) or ("MPRIS en espera · " .. tempStr), fontSize = 9, color = "#94a3b8" }),
+        ui.label({ text = subLine, fontSize = 8, color = mediaLyric ~= "" and "#7dd3fc" or "#64748b" }),
       }),
-      ui.button({ glyph = "scan", glyphSize = 13, variant = "ghost", tooltip = "Smart OCR", onClick = function() sendService("ocr", "") end }),
+      miniIcon("med-ocr", "scan", function() sendService("ocr", "") end, { box = 20, size = 11, color = "#94a3b8", tooltip = "Smart OCR" }),
     }),
-    ui.progress({ progress = prog, height = 4, radius = 2, fill = "#38bdf8", track = "#ffffff1a" }),
-    ui.row({ justify = "space_between", align = "center", width = w - 24 }, {
-      ui.row({ gap = 4, align = "center" }, {
-        ui.button({ glyph = "volume-2", glyphSize = 13, variant = "ghost", onClick = function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-") end }),
-        ui.label({ text = volStr, fontSize = 10, color = "#94a3b8" }),
-        ui.button({ glyph = "volume", glyphSize = 13, variant = "ghost", onClick = function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+") end }),
+    ui.progress({ progress = prog, height = 3, radius = 2, fill = "#38bdf8", track = "#ffffff1a" }),
+    ui.row({ justify = "space_between", align = "center", width = innerW, height = 24 }, {
+      ui.row({ gap = 3, align = "center" }, {
+        miniIcon("med-vdown", "volume-2", function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-") end, { box = 18, size = 11 }),
+        ui.label({ text = volStr, fontSize = 8, color = "#94a3b8" }),
+        miniIcon("med-vup", "volume", function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+") end, { box = 18, size = 11 }),
       }),
       ui.row({ gap = 6, align = "center" }, {
-        ui.button({ glyph = "player-skip-back", glyphSize = 14, variant = "ghost", onClick = function() noctalia.runAsync("noctalia msg media previous") end }),
-        ui.button({ glyph = media.playing and "player-pause" or "player-play", glyphSize = 15, variant = "primary", onClick = function() noctalia.runAsync("noctalia msg media toggle") end }),
-        ui.button({ glyph = "player-skip-forward", glyphSize = 14, variant = "ghost", onClick = function() noctalia.runAsync("noctalia msg media next") end }),
+        miniIcon("med-prev", "player-skip-back", function() noctalia.runAsync("noctalia msg media previous") end, { box = 20, size = 12, color = "#cbd5e1" }),
+        miniIcon("med-play", media.playing and "player-pause" or "player-play", function() noctalia.runAsync("noctalia msg media toggle") end, { box = 24, size = 12, radius = 12, active = true, fill = "#1d8cf8", border = "#38bdf8", color = "#f8fafc" }),
+        miniIcon("med-next", "player-skip-forward", function() noctalia.runAsync("noctalia msg media next") end, { box = 20, size = 12, color = "#cbd5e1" }),
       }),
-      ui.row({ gap = 4, align = "center" }, {
-        ui.button({ glyph = "droplet", glyphSize = 12, text = fmtLiters(waterMl) .. "L", variant = "ghost", onClick = function() sendService("water-add", tostring(noctalia.state.get("cfg_water_sip") or 250)) end }),
-        ui.button({ glyph = "photo", glyphSize = 12, variant = "ghost", tooltip = "Siguiente wallpaper", onClick = function() noctalia.runAsync("noctalia msg wallpaper-next") end }),
+      ui.row({ gap = 3, align = "center" }, {
+        miniPill("med-water", fmtLiters(waterMl) .. "L", false, function() sendService("water-add", tostring(noctalia.state.get("cfg_water_sip") or 42)) end, { h = 18, padH = 6, glyph = "droplet", glyphSize = 9, glyphColor = "#38bdf8", fill = "#0c2238", border = "#28b6f644" }),
+        miniIcon("med-wall", "photo", function() noctalia.runAsync("noctalia msg wallpaper-next") end, { box = 18, size = 10, tooltip = "Siguiente wallpaper" }),
       }),
     }),
   })
 end
 
-local function renderFocus(w)
-  local innerW = w - 24
+local function renderFocus(w, bodyH)
+  local innerW = w - 16
   local prog = math.max(0, math.min(1, 1 - (pomoRem / pomoTotal)))
   local fMin = tonumber(noctalia.state.get("cfg_focus_min")) or 25
   local sMin = tonumber(noctalia.state.get("cfg_short_min")) or 5
   local lMin = tonumber(noctalia.state.get("cfg_long_min")) or 15
   local isBreak = pomoMode ~= "focus"
   local accent = isBreak and "#22c55e" or "#f87171"
-  return ui.row({ width = innerW, height = 126, paddingH = 18, gap = 22, align = "center", justify = "center" }, {
-    ui.column({ width = 94, height = 94, radius = 47, fill = isBreak and "#0f1e15" or "#1a1116", border = pomoRunning and accent or "#ffffff2a", borderWidth = 4, align = "center", justify = "center", gap = 2 }, {
-      ui.glyph({ name = isBreak and "coffee" or "flame", size = 19, color = accent }),
-      ui.label({ text = isBreak and "Desc." or (pomoRunning and "Foco" or "Pausa"), fontSize = 10, color = "#e2e8f0" }),
+  return ui.row({ width = innerW, height = bodyH, paddingH = 12, gap = 16, align = "center", justify = "center" }, {
+    ui.column({ width = 74, height = 74, radius = 37, fill = isBreak and "#0f1e15" or "#1a1116", border = pomoRunning and accent or "#ffffff2a", borderWidth = 3, align = "center", justify = "center", gap = 1 }, {
+      ui.glyph({ name = isBreak and "coffee" or "flame", size = 15, color = accent }),
+      ui.label({ text = isBreak and "Desc." or (pomoRunning and "Foco" or "Pausa"), fontSize = 8, color = "#e2e8f0" }),
     }),
-    ui.column({ gap = 9, width = innerW - 152 }, {
+    ui.column({ gap = 6, width = innerW - 118 }, {
       ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = fmtTime(pomoRem), fontSize = 30, fontWeight = "bold", color = "#f8fafc" }),
-        ui.label({ text = "Hoy: " .. tostring(pomoSessions) .. " ses.", fontSize = 11, color = "#94a3b8" }),
+        ui.label({ text = fmtTime(pomoRem), fontSize = 24, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = "Hoy: " .. tostring(pomoSessions) .. " ses.", fontSize = 9, color = "#94a3b8" }),
       }),
-      ui.progress({ progress = prog, height = 5, radius = 3, fill = accent, track = "#ffffff1a" }),
-      ui.row({ gap = 6, align = "center", justify = "space_between" }, {
-        ui.row({ gap = 5, align = "center" }, {
-          ui.button({ text = pomoRunning and "Pausar" or "Iniciar", variant = "primary", onClick = function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end }),
-          ui.button({ text = tostring(fMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-start", fMin) end }),
-          ui.button({ text = tostring(sMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-break", sMin) end }),
-          ui.button({ text = tostring(lMin) .. "m", controlSize = "sm", variant = "ghost", onClick = function() sendService("pomo-break", lMin) end }),
+      ui.progress({ progress = prog, height = 4, radius = 2, fill = accent, track = "#ffffff1a" }),
+      ui.row({ gap = 4, align = "center", justify = "space_between" }, {
+        ui.row({ gap = 4, align = "center" }, {
+          miniPill("foc-go", pomoRunning and "Pausar" or "Iniciar", true, function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end, { h = 20, padH = 10, fontSize = 9, fill = pomoRunning and "#1e293b" or "#0c2848", border = accent, color = "#f8fafc" }),
+          miniPill("foc-f", tostring(fMin) .. "m", false, function() sendService("pomo-start", fMin) end, { h = 20, padH = 7, fontSize = 8 }),
+          miniPill("foc-s", tostring(sMin) .. "m", false, function() sendService("pomo-break", sMin) end, { h = 20, padH = 7, fontSize = 8 }),
+          miniPill("foc-l", tostring(lMin) .. "m", false, function() sendService("pomo-break", lMin) end, { h = 20, padH = 7, fontSize = 8 }),
         }),
-        ui.button({ glyph = "refresh", glyphSize = 12, variant = "ghost", tooltip = "Reset", onClick = function() sendService("pomo-reset", fMin) end }),
+        miniIcon("foc-rst", "refresh", function() sendService("pomo-reset", fMin) end, { box = 18, size = 10, tooltip = "Reset" }),
       }),
     }),
   })
 end
 
-local function renderWater(w)
-  local innerW = w - 24
+local function renderWater(w, bodyH)
+  local innerW = w - 16
   local en = tostring(noctalia.state.get("cfg_lang") or "es") == "en"
   local goalMl = math.max(500, tonumber(noctalia.state.get("water_goal")) or 1500)
   local bMax = math.max(250, tonumber(noctalia.state.get("water_bottle_max")) or 500)
@@ -717,9 +759,9 @@ local function renderWater(w)
   local function circleStep(key, txt, onClickFn)
     return ui.row({
       key = key,
-      width = 20,
-      height = 20,
-      radius = 10,
+      width = 18,
+      height = 18,
+      radius = 9,
       fill = "#1e2430",
       border = "#ffffff18",
       borderWidth = 1,
@@ -727,7 +769,7 @@ local function renderWater(w)
       justify = "center",
       onClick = onClickFn,
     }, {
-      ui.label({ text = txt, fontSize = 11, fontWeight = "bold", color = "#e2e8f0" }),
+      ui.label({ text = txt, fontSize = 10, fontWeight = "bold", color = "#e2e8f0" }),
     })
   end
 
@@ -738,9 +780,9 @@ local function renderWater(w)
       local active = goalMl == g
       table.insert(goalBtns, ui.row({
         key = "wset-g-" .. tostring(g),
-        height = 22,
-        paddingH = 9,
-        radius = 11,
+        height = 19,
+        paddingH = 7,
+        radius = 10,
         fill = active and "#1d8cf8" or "#161a24",
         border = active and "#38bdf8" or "#ffffff14",
         borderWidth = 1,
@@ -748,80 +790,80 @@ local function renderWater(w)
         justify = "center",
         onClick = function() setPref("water_goal_ml", g) end,
       }, {
-        ui.label({ text = string.format("%.1f L", g / 1000), fontSize = 10, fontWeight = active and "bold" or "normal", color = active and "#f8fafc" or "#cbd5e1" }),
+        ui.label({ text = string.format("%.1f L", g / 1000), fontSize = 9, fontWeight = active and "bold" or "normal", color = active and "#f8fafc" or "#cbd5e1" }),
       }))
     end
 
     local eachTxt = en
-      and string.format("%d ml each · %d/bottle", sip, sipsPerBottle)
-      or string.format("%d ml c/u · %d/termo", sip, sipsPerBottle)
+      and string.format("%d ml · %d/bot", sip, sipsPerBottle)
+      or string.format("%d ml · %d/termo", sip, sipsPerBottle)
 
-    return ui.column({ key = "wset-root", width = innerW, height = 126, gap = 6, justify = "space_between" }, {
-      ui.row({ key = "wset-hdr", height = 22, justify = "space_between", align = "center" }, {
-        ui.row({ gap = 6, align = "center", onClick = function() waterSub = "main"; render() end }, {
-          ui.row({ width = 20, height = 20, radius = 10, fill = "#1e2430", align = "center", justify = "center" }, {
-            ui.glyph({ name = "chevron-left", size = 11, color = "#e2e8f0" }),
+    return ui.column({ key = "wset-root", width = innerW, height = bodyH, gap = 4, justify = "space_between" }, {
+      ui.row({ key = "wset-hdr", height = 18, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 5, align = "center", onClick = function() waterSub = "main"; render() end }, {
+          ui.row({ width = 18, height = 18, radius = 9, fill = "#1e2430", align = "center", justify = "center" }, {
+            ui.glyph({ name = "chevron-left", size = 10, color = "#e2e8f0" }),
           }),
-          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 12, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
         }),
-        ui.row({ gap = 5, align = "center" }, {
-          ui.row({ height = 19, paddingH = 8, radius = 9, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-drink", "") end }, {
-            ui.label({ text = en and "Test drink" or "Probar beber", fontSize = 9, color = "#94a3b8" }),
+        ui.row({ gap = 4, align = "center" }, {
+          ui.row({ height = 17, paddingH = 6, radius = 8, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-drink", "") end }, {
+            ui.label({ text = en and "Test drink" or "Probar beber", fontSize = 8, color = "#94a3b8" }),
           }),
-          ui.row({ height = 19, paddingH = 8, radius = 9, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-refill", "") end }, {
-            ui.label({ text = en and "Test refill" or "Probar rellenar", fontSize = 9, color = "#94a3b8" }),
+          ui.row({ height = 17, paddingH = 6, radius = 8, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-refill", "") end }, {
+            ui.label({ text = en and "Test refill" or "Probar rellenar", fontSize = 8, color = "#94a3b8" }),
           }),
         }),
       }),
-      ui.row({ key = "wset-body", gap = 12, align = "center", justify = "space_between" }, {
-        ui.column({ key = "wset-left", gap = 7, width = innerW - 138 }, {
-          ui.row({ key = "wset-bottle", gap = 6, align = "center" }, {
-            ui.label({ text = en and "Bottle" or "Termo", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
+      ui.row({ key = "wset-body", gap = 8, align = "center", justify = "space_between" }, {
+        ui.column({ key = "wset-left", gap = 5, width = innerW - 104 }, {
+          ui.row({ key = "wset-bottle", gap = 4, align = "center" }, {
+            ui.label({ text = en and "Bottle" or "Termo", fontSize = 9, fontWeight = "bold", color = "#cbd5e1", width = 38 }),
             circleStep("wb-minus", "−", function() sendService("water-step-bottle", "-100") end),
-            ui.label({ text = tostring(bMax) .. " ml", fontSize = 11, fontWeight = "bold", color = "#f8fafc", width = 48 }),
+            ui.label({ text = tostring(bMax) .. " ml", fontSize = 9, fontWeight = "bold", color = "#f8fafc", width = 42 }),
             circleStep("wb-plus", "+", function() sendService("water-step-bottle", "100") end),
-            ui.label({ text = eachTxt, fontSize = 9, color = "#94a3b8" }),
+            ui.label({ text = eachTxt, fontSize = 8, color = "#94a3b8" }),
           }),
-          ui.row({ key = "wset-goal", gap = 6, align = "center" }, {
-            ui.label({ text = en and "Goal" or "Meta", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
-            ui.row({ gap = 5, align = "center" }, goalBtns),
+          ui.row({ key = "wset-goal", gap = 4, align = "center" }, {
+            ui.label({ text = en and "Goal" or "Meta", fontSize = 9, fontWeight = "bold", color = "#cbd5e1", width = 38 }),
+            ui.row({ gap = 4, align = "center" }, goalBtns),
           }),
-          ui.row({ key = "wset-hours", gap = 6, align = "center" }, {
-            ui.label({ text = en and "Hours" or "Horario", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
+          ui.row({ key = "wset-hours", gap = 4, align = "center" }, {
+            ui.label({ text = en and "Hours" or "Horario", fontSize = 9, fontWeight = "bold", color = "#cbd5e1", width = 38 }),
             circleStep("ws-minus", "−", function() sendService("water-step-hour", "start|-1") end),
-            ui.label({ text = string.format("%02d:00", startH), fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+            ui.label({ text = string.format("%02d:00", startH), fontSize = 9, fontWeight = "bold", color = "#f8fafc" }),
             circleStep("ws-plus", "+", function() sendService("water-step-hour", "start|1") end),
-            ui.label({ text = en and "to" or "a", fontSize = 9, color = "#64748b" }),
+            ui.label({ text = en and "to" or "a", fontSize = 8, color = "#64748b" }),
             circleStep("we-minus", "−", function() sendService("water-step-hour", "end|-1") end),
-            ui.label({ text = string.format("%02d:00", endH), fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+            ui.label({ text = string.format("%02d:00", endH), fontSize = 9, fontWeight = "bold", color = "#f8fafc" }),
             circleStep("we-plus", "+", function() sendService("water-step-hour", "end|1") end),
           }),
         }),
-        ui.column({ key = "wset-summary", width = 124, gap = 5, align = "center" }, {
-          ui.column({ width = 124, paddingV = 6, paddingH = 8, radius = 12, fill = "#0c1726", border = "#28b6f633", borderWidth = 1, align = "center", gap = 2 }, {
-            ui.label({ text = tostring(reminders), fontSize = 16, fontWeight = "bold", color = "#38bdf8" }),
-            ui.label({ text = en and "reminders" or "recordatorios", fontSize = 8, color = "#94a3b8" }),
-            ui.box({ width = 84, height = 1, fill = "#ffffff18" }),
-            ui.row({ gap = 4, align = "center" }, {
-              ui.label({ text = tostring(refillsPlan), fontSize = 12, fontWeight = "bold", color = "#38bdf8" }),
-              ui.label({ text = en and (refillsPlan == 1 and "refill" or "refills") or (refillsPlan == 1 and "recarga" or "recargas"), fontSize = 9, color = "#94a3b8" }),
+        ui.column({ key = "wset-summary", width = 96, gap = 4, align = "center" }, {
+          ui.column({ width = 96, paddingV = 5, paddingH = 6, radius = 10, fill = "#0c1726", border = "#28b6f633", borderWidth = 1, align = "center", gap = 1 }, {
+            ui.label({ text = tostring(reminders), fontSize = 14, fontWeight = "bold", color = "#38bdf8" }),
+            ui.label({ text = en and "reminders" or "recordatorios", fontSize = 7, color = "#94a3b8" }),
+            ui.box({ width = 66, height = 1, fill = "#ffffff18" }),
+            ui.row({ gap = 3, align = "center" }, {
+              ui.label({ text = tostring(refillsPlan), fontSize = 10, fontWeight = "bold", color = "#38bdf8" }),
+              ui.label({ text = en and (refillsPlan == 1 and "refill" or "refills") or (refillsPlan == 1 and "recarga" or "recargas"), fontSize = 8, color = "#94a3b8" }),
             }),
           }),
           ui.row({
             key = "wset-reset",
-            width = 124,
-            height = 24,
-            radius = 12,
+            width = 96,
+            height = 20,
+            radius = 10,
             fill = "#1a1c24",
             border = "#ffffff14",
             borderWidth = 1,
-            gap = 5,
+            gap = 4,
             align = "center",
             justify = "center",
             onClick = function() sendService("water-reset", "") end,
           }, {
-            ui.glyph({ name = "trash", size = 10, color = "#cbd5e1" }),
-            ui.label({ text = "Reset", fontSize = 10, color = "#e2e8f0" }),
+            ui.glyph({ name = "trash", size = 9, color = "#cbd5e1" }),
+            ui.label({ text = "Reset", fontSize = 9, color = "#e2e8f0" }),
           }),
         }),
       }),
@@ -834,44 +876,44 @@ local function renderWater(w)
     and string.format("Today · %d%% · Next %s", pct, nextHm)
     or string.format("Hoy · %d%% · Próx %s", pct, nextHm)
 
-  return ui.row({ key = "wmain-root", width = innerW, height = 126, paddingH = 12, gap = 14, align = "center", justify = "space_between" }, {
-    ui.column({ key = "wmain-left", gap = 7, width = innerW - 156 }, {
-      ui.row({ gap = 5, align = "center" }, {
-        ui.label({ text = en and "Water" or "Agua", fontSize = 13, fontWeight = "bold", color = "#f8fafc" }),
-        ui.label({ text = en and "Reminder" or "Recordatorio", fontSize = 13, fontWeight = "bold", color = "#38bdf8" }),
+  return ui.row({ key = "wmain-root", width = innerW, height = bodyH, paddingH = 8, gap = 10, align = "center", justify = "space_between" }, {
+    ui.column({ key = "wmain-left", gap = 5, width = innerW - 114 }, {
+      ui.row({ gap = 4, align = "center" }, {
+        ui.label({ text = en and "Water" or "Agua", fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = en and "Reminder" or "Recordatorio", fontSize = 11, fontWeight = "bold", color = "#38bdf8" }),
       }),
       ui.row({ justify = "space_between", align = "center" }, {
-        ui.row({ gap = 4, align = "center" }, {
-          ui.label({ text = fmtLiters(waterMl), fontSize = 26, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = string.format("/ %.1f L", goalMl / 1000), fontSize = 12, color = "#94a3b8" }),
+        ui.row({ gap = 3, align = "center" }, {
+          ui.label({ text = fmtLiters(waterMl), fontSize = 20, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = string.format("/ %.1f L", goalMl / 1000), fontSize = 10, color = "#94a3b8" }),
         }),
         -- Toggle pill con campana (estilo Nusa)
         ui.row({
           key = "wmain-toggle",
-          width = 48,
-          height = 24,
-          radius = 12,
+          width = 38,
+          height = 20,
+          radius = 10,
           fill = waterAuto and "#1d8cf8" or "#262b38",
-          paddingH = 3,
+          paddingH = 2,
           align = "center",
           justify = waterAuto and "end" or "start",
           tooltip = waterAuto and (en and "Disable reminders" or "Pausar avisos") or (en and "Enable reminders" or "Activar avisos"),
           onClick = function() sendService("water-toggle-auto", "") end,
         }, {
-          ui.row({ width = 18, height = 18, radius = 9, fill = "#f8fafc", align = "center", justify = "center" }, {
-            ui.glyph({ name = waterAuto and "bell" or "bell-off", size = 10, color = waterAuto and "#1d8cf8" or "#475569" }),
+          ui.row({ width = 16, height = 16, radius = 8, fill = "#f8fafc", align = "center", justify = "center" }, {
+            ui.glyph({ name = waterAuto and "bell" or "bell-off", size = 9, color = waterAuto and "#1d8cf8" or "#475569" }),
           }),
         }),
       }),
-      ui.label({ text = statusLine, fontSize = 10, color = "#94a3b8" }),
-      ui.progress({ progress = math.max(0.02, ratio), height = 4, radius = 2, fill = "#38bdf8", track = "#1e293b" }),
-      ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = statusLine, fontSize = 8, color = "#94a3b8" }),
+      ui.progress({ progress = math.max(0.02, ratio), height = 3, radius = 2, fill = "#38bdf8", track = "#1e293b" }),
+      ui.row({ gap = 6, align = "center" }, {
         ui.row({
           key = "wmain-drink",
-          height = 28,
-          paddingH = 14,
-          radius = 14,
-          gap = 6,
+          height = 22,
+          paddingH = 10,
+          radius = 11,
+          gap = 4,
           fill = "#0c2848",
           border = "#28b6f666",
           borderWidth = 1,
@@ -879,15 +921,15 @@ local function renderWater(w)
           justify = "center",
           onClick = function() sendService("water-add", sip) end,
         }, {
-          ui.glyph({ name = "droplet", size = 12, color = "#38bdf8" }),
-          ui.label({ text = en and "Drink" or "Beber", fontSize = 11, fontWeight = "bold", color = "#e0f2fe" }),
+          ui.glyph({ name = "droplet", size = 10, color = "#38bdf8" }),
+          ui.label({ text = en and "Drink" or "Beber", fontSize = 9, fontWeight = "bold", color = "#e0f2fe" }),
         }),
         ui.row({
           key = "wmain-settings",
-          height = 28,
-          paddingH = 14,
-          radius = 14,
-          gap = 6,
+          height = 22,
+          paddingH = 10,
+          radius = 11,
+          gap = 4,
           fill = "#181c24",
           border = "#ffffff18",
           borderWidth = 1,
@@ -895,15 +937,15 @@ local function renderWater(w)
           justify = "center",
           onClick = function() waterSub = "settings"; render() end,
         }, {
-          ui.glyph({ name = "settings", size = 12, color = "#cbd5e1" }),
-          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 11, color = "#e2e8f0" }),
+          ui.glyph({ name = "settings", size = 10, color = "#cbd5e1" }),
+          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 9, color = "#e2e8f0" }),
         }),
         sipsLeft == 0 and ui.row({
           key = "wmain-refill-chip",
-          height = 28,
-          paddingH = 12,
-          radius = 14,
-          gap = 4,
+          height = 22,
+          paddingH = 9,
+          radius = 11,
+          gap = 3,
           fill = "#2d200a",
           border = "#f59e0b88",
           borderWidth = 1,
@@ -911,35 +953,35 @@ local function renderWater(w)
           justify = "center",
           onClick = function() sendService("water-refill", "") end,
         }, {
-          ui.glyph({ name = "droplet-plus", size = 11, color = "#fbbf24" }),
-          ui.label({ text = en and "Refill" or "Rellenar", fontSize = 10, fontWeight = "bold", color = "#fbbf24" }),
+          ui.glyph({ name = "droplet-plus", size = 10, color = "#fbbf24" }),
+          ui.label({ text = en and "Refill" or "Rellenar", fontSize = 9, fontWeight = "bold", color = "#fbbf24" }),
         }) or ui.box({ width = 1, height = 1 }),
       }),
     }),
-    ui.box({ width = 1, height = 88, fill = "#ffffff14" }),
-    ui.column({ key = "wmain-right", width = 116, align = "center", justify = "center" }, {
+    ui.box({ width = 1, height = 72, fill = "#ffffff14" }),
+    ui.column({ key = "wmain-right", width = 84, align = "center", justify = "center" }, {
       ui.column({
-        width = 88,
-        height = 88,
-        radius = 44,
+        width = 68,
+        height = 68,
+        radius = 34,
         fill = "#07101c",
         border = pct >= 100 and "#4ade80" or (sipsLeft == 0 and "#f59e0b" or "#1e3a5f"),
-        borderWidth = 5,
+        borderWidth = 4,
         align = "center",
         justify = "center",
-        gap = 1,
+        gap = 0,
       }, {
-        ui.label({ text = tostring(pct), fontSize = 24, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = tostring(pct), fontSize = 18, fontWeight = "bold", color = "#f8fafc" }),
         ui.row({ gap = 2, align = "center" }, {
-          ui.glyph({ name = "droplet", size = 9, color = "#38bdf8" }),
-          ui.label({ text = "%", fontSize = 9, color = "#94a3b8" }),
+          ui.glyph({ name = "droplet", size = 8, color = "#38bdf8" }),
+          ui.label({ text = "%", fontSize = 8, color = "#94a3b8" }),
         }),
       }),
     }),
   })
 end
 
-local function renderTodo(cardW)
+local function renderTodo(cardW, bodyH)
   local doneCount = 0
   local filtered = {}
   for _, t in todos do
@@ -958,32 +1000,34 @@ local function renderTodo(cardW)
     local isNew = (t.id == newTodoId and todoAnimMs > 0)
     table.insert(rows, ui.row({
       key = "td-" .. tostring(t.id),
-      gap = 6,
+      gap = 4,
       align = "center",
-      height = 24,
+      height = 18,
       opacity = isNew and newTodoAlpha or 1.0,
       fill = isNew and "#28b6f61a" or "#00000000",
-      radius = 8,
-      paddingH = 4,
+      radius = 6,
+      paddingH = 3,
     }, {
-      ui.button({ glyph = t.done and "check" or "circle", glyphSize = 12, variant = "ghost", onClick = function() sendService("todo-toggle", t.id) end }),
-      ui.label({ text = trunc(t.text, 26), fontSize = 11, color = t.done and "#64748b" or "#f1f5f9", flexGrow = 1 }),
-      ui.button({ glyph = "trash", glyphSize = 11, variant = "ghost", onClick = function() sendService("todo-remove", t.id) end }),
+      miniIcon("td-tg-" .. tostring(t.id), t.done and "check" or "circle", function() sendService("todo-toggle", t.id) end, { box = 15, size = 10, color = t.done and "#4ade80" or "#94a3b8" }),
+      ui.label({ text = trunc(t.text, 26), fontSize = 9, color = t.done and "#64748b" or "#f1f5f9", flexGrow = 1 }),
+      miniIcon("td-rm-" .. tostring(t.id), "trash", function() sendService("todo-remove", t.id) end, { box = 15, size = 9, color = "#64748b" }),
     }))
   end
   if #rows == 0 then
-    table.insert(rows, ui.label({ text = todoFilter == "pending" and "Sin tareas pendientes" or "Sin tareas hechas", fontSize = 11, color = "#64748b" }))
+    table.insert(rows, ui.label({ text = todoFilter == "pending" and "Sin tareas pendientes" or "Sin tareas hechas", fontSize = 9, color = "#64748b" }))
   end
 
-  return ui.row({ gap = 10, flexGrow = 1 }, {
-    darkCard(168, 126, {
+  local leftW = 136
+  local rightW = (cardW * 2 + 8) - leftW - 8
+  return ui.row({ gap = 8, flexGrow = 1 }, {
+    darkCard(leftW, bodyH, {
       ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = string.format("%d/%d", doneCount, #todos), fontSize = 22, fontWeight = "bold", color = "#f8fafc" }),
-        ui.button({ glyph = "trash", glyphSize = 11, variant = "ghost", tooltip = "Limpiar hechas", onClick = function() sendService("todo-clear-done", "") end }),
+        ui.label({ text = string.format("%d/%d", doneCount, #todos), fontSize = 18, fontWeight = "bold", color = "#f8fafc" }),
+        miniIcon("td-clr", "trash", function() sendService("todo-clear-done", "") end, { box = 16, size = 10, tooltip = "Limpiar hechas" }),
       }),
       ui.row({ gap = 4 }, {
-        ui.button({ text = "Pend.", variant = todoFilter == "pending" and "primary" or "ghost", onClick = function() todoFilter = "pending"; todoPage = 1; render() end }),
-        ui.button({ text = "Hechas", variant = todoFilter == "done" and "primary" or "ghost", onClick = function() todoFilter = "done"; todoPage = 1; render() end }),
+        miniPill("td-fp", "Pend.", todoFilter == "pending", function() todoFilter = "pending"; todoPage = 1; render() end, { h = 18, padH = 8 }),
+        miniPill("td-fd", "Hechas", todoFilter == "done", function() todoFilter = "done"; todoPage = 1; render() end, { h = 18, padH = 8 }),
       }),
       ui.input({
         key = "v3-todo-in-" .. tostring(todoInputKey),
@@ -996,13 +1040,13 @@ local function renderTodo(cardW)
         end,
       }),
     }),
-    darkCard(cardW + (cardW - 168), 126, {
+    darkCard(rightW, bodyH, {
       ui.column({ gap = 2, flexGrow = 1 }, rows),
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = string.format("Pág %d/%d", todoPage, maxPage), fontSize = 9, color = "#64748b" }),
+      ui.row({ justify = "space_between", align = "center", height = 14 }, {
+        ui.label({ text = string.format("Pág %d/%d", todoPage, maxPage), fontSize = 8, color = "#64748b" }),
         ui.row({ gap = 2 }, {
-          ui.button({ glyph = "chevron-left", glyphSize = 11, variant = "ghost", onClick = function() if todoPage > 1 then todoPage -= 1; render() end end }),
-          ui.button({ glyph = "chevron-right", glyphSize = 11, variant = "ghost", onClick = function() if todoPage < maxPage then todoPage += 1; render() end end }),
+          miniIcon("td-pl", "chevron-left", function() if todoPage > 1 then todoPage -= 1; render() end end, { box = 15, size = 9 }),
+          miniIcon("td-pr", "chevron-right", function() if todoPage < maxPage then todoPage += 1; render() end end, { box = 15, size = 9 }),
         }),
       }),
     }),
@@ -1017,9 +1061,9 @@ local function daysInMonth(y, m)
   return tonumber(os.date("%d", t)) or 30
 end
 
-local function renderCalendar(w)
-  local innerW = w - 24
-  local leftW = math.floor(innerW * 0.50) - 4
+local function renderCalendar(w, bodyH)
+  local innerW = w - 16
+  local leftW = math.floor(innerW * 0.51) - 4
   local rightW = innerW - leftW - 8
   local todayStr = os.date("%Y-%m-%d")
 
@@ -1044,8 +1088,8 @@ local function renderCalendar(w)
 
   local hdrCells = {}
   for i = 1, 7 do
-    table.insert(hdrCells, ui.row({ width = 30, height = 10, justify = "center", align = "center" }, {
-      ui.label({ text = WDAYS_HDR[i], fontSize = 8, color = "#64748b" }),
+    table.insert(hdrCells, ui.row({ width = 24, height = 9, justify = "center", align = "center" }, {
+      ui.label({ text = WDAYS_HDR[i], fontSize = 7, color = "#64748b" }),
     }))
   end
 
@@ -1067,28 +1111,28 @@ local function renderCalendar(w)
         local bdr = (not isSel and isToday) and "#38bdf8" or "#00000000"
         local fg = isSel and "#060608" or (isToday and "#38bdf8" or "#cbd5e1")
         local dotKids = {}
-        if hasT then table.insert(dotKids, ui.box({ width = 3, height = 3, radius = 2, fill = isSel and "#060608" or "#38bdf8" })) end
-        if hasE then table.insert(dotKids, ui.box({ width = 3, height = 3, radius = 2, fill = isSel and "#1e1b4b" or "#a78bfa" })) end
+        if hasT then table.insert(dotKids, ui.box({ width = 2, height = 2, radius = 1, fill = isSel and "#060608" or "#38bdf8" })) end
+        if hasE then table.insert(dotKids, ui.box({ width = 2, height = 2, radius = 1, fill = isSel and "#1e1b4b" or "#a78bfa" })) end
         local cellKids = {
-          ui.label({ text = tostring(dNum), fontSize = 9, fontWeight = (isSel or isToday) and "bold" or "normal", color = fg }),
+          ui.label({ text = tostring(dNum), fontSize = 8, fontWeight = (isSel or isToday) and "bold" or "normal", color = fg }),
         }
         if #dotKids > 0 then
           table.insert(cellKids, ui.row({ gap = 1, align = "center" }, dotKids))
         end
         table.insert(cells, ui.row({
-          width = 30,
-          height = 13,
-          radius = 4,
+          width = 24,
+          height = 11,
+          radius = 3,
           fill = bg,
           border = bdr,
           borderWidth = (not isSel and isToday) and 1 or 0,
           justify = "center",
           align = "center",
-          gap = 2,
+          gap = 1,
           onClick = function() calSelDate = key; calDayPage = 1; render() end,
         }, cellKids))
       else
-        table.insert(cells, ui.box({ width = 30, height = 13 }))
+        table.insert(cells, ui.box({ width = 24, height = 11 }))
       end
       curDay += 1
     end
@@ -1127,89 +1171,89 @@ local function renderCalendar(w)
   for i = sIdx, math.min(#dayItems, sIdx + perPage - 1) do
     local it = dayItems[i]
     if it.kind == "evt" then
-      table.insert(itemRows, ui.row({ height = 20, paddingH = 5, gap = 5, radius = 6, fill = "#a78bfa22", border = "#a78bfa44", borderWidth = 1, align = "center" }, {
-        ui.label({ text = it.time == "Todo el día" and "Día" or trunc(it.time, 5), fontSize = 9, fontWeight = "bold", color = "#c4b5fd" }),
-        ui.label({ text = trunc(it.text, 24), fontSize = 10, color = "#ede9fe", flexGrow = 1 }),
+      table.insert(itemRows, ui.row({ height = 17, paddingH = 4, gap = 4, radius = 5, fill = "#a78bfa22", border = "#a78bfa44", borderWidth = 1, align = "center" }, {
+        ui.label({ text = it.time == "Todo el día" and "Día" or trunc(it.time, 5), fontSize = 8, fontWeight = "bold", color = "#c4b5fd" }),
+        ui.label({ text = trunc(it.text, 20), fontSize = 8, color = "#ede9fe", flexGrow = 1 }),
       }))
     else
-      table.insert(itemRows, ui.row({ height = 20, paddingH = 5, gap = 5, radius = 6, fill = "#28b6f618", border = "#28b6f644", borderWidth = 1, align = "center" }, {
-        ui.box({ width = 5, height = 5, radius = 3, fill = it.done and "#22c55e" or "#38bdf8" }),
-        ui.label({ text = trunc(it.text, 26), fontSize = 10, color = it.done and "#64748b" or "#e0f2fe", flexGrow = 1 }),
+      table.insert(itemRows, ui.row({ height = 17, paddingH = 4, gap = 4, radius = 5, fill = "#28b6f618", border = "#28b6f644", borderWidth = 1, align = "center" }, {
+        ui.box({ width = 4, height = 4, radius = 2, fill = it.done and "#22c55e" or "#38bdf8" }),
+        ui.label({ text = trunc(it.text, 22), fontSize = 8, color = it.done and "#64748b" or "#e0f2fe", flexGrow = 1 }),
       }))
     end
   end
   if #itemRows == 0 then
-    table.insert(itemRows, ui.label({ text = "Sin tareas ni eventos", fontSize = 10, color = "#64748b" }))
+    table.insert(itemRows, ui.label({ text = "Sin tareas ni eventos", fontSize = 8, color = "#64748b" }))
   end
 
   local gcalOn = noctalia.state.get("cfg_gcal_enabled") == true
   local gcalCfg = noctalia.state.get("gcal_configured") == true
 
   return ui.row({ gap = 8, flexGrow = 1 }, {
-    ui.column({ width = leftW, height = 126, paddingH = 8, paddingV = 6, gap = 2, radius = 14, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
-      ui.row({ height = 18, justify = "space_between", align = "center" }, {
-        ui.button({ glyph = "chevron-left", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function()
+    ui.column({ width = leftW, height = bodyH, paddingH = 6, paddingV = 4, gap = 1, radius = 12, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
+      ui.row({ height = 14, justify = "space_between", align = "center" }, {
+        miniIcon("cal-prev", "chevron-left", function()
           calMonth -= 1
           if calMonth < 1 then calMonth = 12; calYear -= 1 end
           render()
-        end }),
-        ui.label({ text = (MONTHS_ES[calMonth] or "") .. " " .. tostring(calYear), fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
-        ui.button({ glyph = "chevron-right", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function()
+        end, { box = 14, size = 9 }),
+        ui.label({ text = (MONTHS_ES[calMonth] or "") .. " " .. tostring(calYear), fontSize = 9, fontWeight = "bold", color = "#f8fafc" }),
+        miniIcon("cal-next", "chevron-right", function()
           calMonth += 1
           if calMonth > 12 then calMonth = 1; calYear += 1 end
           render()
-        end }),
+        end, { box = 14, size = 9 }),
       }),
-      ui.box({ width = 1, height = 2 }),
+      ui.box({ width = 1, height = 1 }),
       ui.row({ justify = "space_between", align = "center" }, hdrCells),
       ui.column({ gap = 1, flexGrow = 1, justify = "center" }, weekRows),
     }),
-    ui.column({ width = rightW, height = 126, paddingH = 9, paddingV = 7, gap = 4, radius = 14, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
-      ui.row({ height = 20, justify = "space_between", align = "center" }, {
-        ui.label({ text = selTitle, fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
-        ui.row({ gap = 2, align = "center" }, {
-          ui.button({ text = "Hoy", controlSize = "sm", variant = "ghost", onClick = function()
+    ui.column({ width = rightW, height = bodyH, paddingH = 7, paddingV = 5, gap = 3, radius = 12, fill = "#12151cff", border = "#ffffff18", borderWidth = 1 }, {
+      ui.row({ height = 16, justify = "space_between", align = "center" }, {
+        ui.label({ text = selTitle, fontSize = 9, fontWeight = "bold", color = "#f8fafc" }),
+        ui.row({ gap = 3, align = "center" }, {
+          miniPill("cal-today", "Hoy", false, function()
             local t = os.date("*t")
             calYear = t.year; calMonth = t.month; calSelDate = todayStr; calDayPage = 1; render()
-          end }),
-          gcalOn and gcalCfg and ui.button({ glyph = "refresh", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Sincronizar Google Calendar", onClick = function() sendService("gcal-sync", "") end })
-            or ui.button({ glyph = "calendar-plus", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Configurar Google Calendar .ics", onClick = function() activeTab = "settings"; settingsSub = "gcal"; sendService("gcal-status", ""); triggerTabAnim(); render() end }),
+          end, { h = 16, padH = 6, fontSize = 7 }),
+          gcalOn and gcalCfg and miniIcon("cal-sync", "refresh", function() sendService("gcal-sync", "") end, { box = 15, size = 9, tooltip = "Sincronizar Google Calendar" })
+            or miniIcon("cal-cfg", "calendar-plus", function() activeTab = "settings"; settingsSub = "gcal"; sendService("gcal-status", ""); triggerTabAnim(); render() end, { box = 15, size = 9, tooltip = "Configurar Google Calendar .ics" }),
         }),
       }),
-      ui.column({ gap = 3, flexGrow = 1 }, itemRows),
-      ui.row({ height = 14, justify = "space_between", align = "center" }, {
-        ui.row({ gap = 6, align = "center" }, {
-          ui.row({ gap = 3, align = "center" }, {
-            ui.box({ width = 5, height = 5, radius = 3, fill = "#38bdf8" }),
-            ui.label({ text = "Todo", fontSize = 8, color = "#94a3b8" }),
+      ui.column({ gap = 2, flexGrow = 1 }, itemRows),
+      ui.row({ height = 12, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 5, align = "center" }, {
+          ui.row({ gap = 2, align = "center" }, {
+            ui.box({ width = 4, height = 4, radius = 2, fill = "#38bdf8" }),
+            ui.label({ text = "Todo", fontSize = 7, color = "#94a3b8" }),
           }),
-          ui.row({ gap = 3, align = "center" }, {
-            ui.box({ width = 5, height = 5, radius = 3, fill = "#a78bfa" }),
-            ui.label({ text = gcalCfg and "GCal" or "GCal off", fontSize = 8, color = "#94a3b8" }),
+          ui.row({ gap = 2, align = "center" }, {
+            ui.box({ width = 4, height = 4, radius = 2, fill = "#a78bfa" }),
+            ui.label({ text = gcalCfg and "GCal" or "GCal off", fontSize = 7, color = "#94a3b8" }),
           }),
         }),
         maxP > 1 and ui.row({ gap = 2, align = "center" }, {
-          ui.button({ glyph = "chevron-left", glyphSize = 9, controlSize = "sm", variant = "ghost", onClick = function() if calDayPage > 1 then calDayPage -= 1; render() end end }),
-          ui.label({ text = calDayPage .. "/" .. maxP, fontSize = 8, color = "#64748b" }),
-          ui.button({ glyph = "chevron-right", glyphSize = 9, controlSize = "sm", variant = "ghost", onClick = function() if calDayPage < maxP then calDayPage += 1; render() end end }),
-        }) or ui.label({ text = trunc(tostring(noctalia.state.get("gcal_last_sync") or ""), 8), fontSize = 8, color = "#64748b" }),
+          miniIcon("cal-dl", "chevron-left", function() if calDayPage > 1 then calDayPage -= 1; render() end end, { box = 13, size = 8 }),
+          ui.label({ text = calDayPage .. "/" .. maxP, fontSize = 7, color = "#64748b" }),
+          miniIcon("cal-dr", "chevron-right", function() if calDayPage < maxP then calDayPage += 1; render() end end, { box = 13, size = 8 }),
+        }) or ui.label({ text = trunc(tostring(noctalia.state.get("gcal_last_sync") or ""), 8), fontSize = 7, color = "#64748b" }),
       }),
     }),
   })
 end
 
-local function renderWidgets(cardW)
+local function renderWidgets(cardW, bodyH)
   local slotA = tostring(noctalia.state.get("cfg_widget_a") or "system")
   local slotB = tostring(noctalia.state.get("cfg_widget_b") or "water")
   if slotA == "week" then slotA = "system" end
   if slotB == "week" then slotB = "system" end
-  return ui.row({ gap = 10, flexGrow = 1 }, {
-    renderWidgetCard(slotA, cardW, "a"),
-    renderWidgetCard(slotB, cardW, "b"),
+  return ui.row({ gap = 8, flexGrow = 1 }, {
+    renderWidgetCard(slotA, cardW, "a", bodyH),
+    renderWidgetCard(slotB, cardW, "b", bodyH),
   })
 end
 
-local function renderShelfAndClip(cardW)
+local function renderShelfAndClip(cardW, bodyH)
   local perPage = 2
   local sMax = math.max(1, math.ceil(#shelf / perPage))
   if shelfPage > sMax then shelfPage = sMax end
@@ -1217,15 +1261,15 @@ local function renderShelfAndClip(cardW)
   local sRows = {}
   for i = sStart, math.min(#shelf, sStart + perPage - 1) do
     local it = shelf[i]
-    table.insert(sRows, ui.row({ key = "sh-" .. tostring(it.id), gap = 4, align = "center", height = 22 }, {
-      ui.glyph({ name = "file", size = 11, color = "#38bdf8" }),
-      ui.label({ text = trunc(it.name, 16) .. " · " .. tostring(it.size or ""), fontSize = 10, color = "#e2e8f0", flexGrow = 1 }),
-      ui.button({ glyph = "external-link", glyphSize = 10, variant = "ghost", onClick = function() sendService("shelf-open", it.path) end }),
-      ui.button({ glyph = "x", glyphSize = 10, variant = "ghost", onClick = function() sendService("shelf-remove", it.id) end }),
+    table.insert(sRows, ui.row({ key = "sh-" .. tostring(it.id), gap = 3, align = "center", height = 17 }, {
+      ui.glyph({ name = "file", size = 9, color = "#38bdf8" }),
+      ui.label({ text = trunc(it.name, 14) .. " · " .. tostring(it.size or ""), fontSize = 8, color = "#e2e8f0", flexGrow = 1 }),
+      miniIcon("sh-op-" .. tostring(it.id), "external-link", function() sendService("shelf-open", it.path) end, { box = 14, size = 9 }),
+      miniIcon("sh-rm-" .. tostring(it.id), "x", function() sendService("shelf-remove", it.id) end, { box = 14, size = 9 }),
     }))
   end
   if #sRows == 0 then
-    table.insert(sRows, ui.label({ text = "Copia una ruta y pulsa + Archivo", fontSize = 10, color = "#64748b" }))
+    table.insert(sRows, ui.label({ text = "Copia ruta y pulsa + Archivo", fontSize = 8, color = "#64748b" }))
   end
 
   local clipBin = getHome() .. "/.local/bin/nux-clip"
@@ -1236,49 +1280,49 @@ local function renderShelfAndClip(cardW)
   for i = cStart, math.min(#clipItems, cStart + perPage - 1) do
     local it = clipItems[i]
     local idStr = tostring(it.id)
-    table.insert(cRows, ui.row({ key = "cp-" .. idStr, gap = 3, align = "center", height = 22 }, {
-      ui.glyph({ name = it.kind == "image" and "photo" or (it.pinned and "pin" or "clipboard-text"), size = 11, color = it.pinned and "#00e5ff" or "#94a3b8" }),
-      ui.label({ text = trunc(it.preview, 18), fontSize = 10, color = "#e2e8f0", flexGrow = 1 }),
-      ui.button({ glyph = "copy", glyphSize = 10, variant = "ghost", onClick = function() noctalia.runAsync({ clipBin, "copy", idStr }) end }),
-      ui.button({ glyph = it.pinned and "pinned-off" or "pin", glyphSize = 10, variant = "ghost", onClick = function() noctalia.runAsync({ clipBin, it.pinned and "unpin" or "pin", idStr }, function() refreshClip(clipQuery) end) end }),
-      ui.button({ glyph = "trash", glyphSize = 10, variant = "ghost", onClick = function() noctalia.runAsync({ clipBin, "delete", idStr }, function() refreshClip(clipQuery) end) end }),
+    table.insert(cRows, ui.row({ key = "cp-" .. idStr, gap = 2, align = "center", height = 17 }, {
+      ui.glyph({ name = it.kind == "image" and "photo" or (it.pinned and "pin" or "clipboard-text"), size = 9, color = it.pinned and "#00e5ff" or "#94a3b8" }),
+      ui.label({ text = trunc(it.preview, 15), fontSize = 8, color = "#e2e8f0", flexGrow = 1 }),
+      miniIcon("cp-c-" .. idStr, "copy", function() noctalia.runAsync({ clipBin, "copy", idStr }) end, { box = 14, size = 9 }),
+      miniIcon("cp-p-" .. idStr, it.pinned and "pinned-off" or "pin", function() noctalia.runAsync({ clipBin, it.pinned and "unpin" or "pin", idStr }, function() refreshClip(clipQuery) end) end, { box = 14, size = 9, color = it.pinned and "#38bdf8" or "#94a3b8" }),
+      miniIcon("cp-d-" .. idStr, "trash", function() noctalia.runAsync({ clipBin, "delete", idStr }, function() refreshClip(clipQuery) end) end, { box = 14, size = 9, color = "#64748b" }),
     }))
   end
   if #cRows == 0 then
-    table.insert(cRows, ui.label({ text = "Sin coincidencias", fontSize = 10, color = "#64748b" }))
+    table.insert(cRows, ui.label({ text = "Sin coincidencias", fontSize = 8, color = "#64748b" }))
   end
 
-  return ui.row({ gap = 10, flexGrow = 1 }, {
-    darkCard(cardW, 126, {
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = "SHELF", fontSize = 9, fontWeight = "bold", color = "#6b7280" }),
-        ui.button({ text = "Archivo", glyph = "plus", glyphSize = 10, variant = "ghost", onClick = function() sendService("shelf-add-clip", "") end }),
+  return ui.row({ gap = 8, flexGrow = 1 }, {
+    darkCard(cardW, bodyH, {
+      ui.row({ justify = "space_between", align = "center", height = 18 }, {
+        ui.label({ text = "SHELF", fontSize = 8, fontWeight = "bold", color = "#6b7280" }),
+        miniPill("sh-add", "Archivo", false, function() sendService("shelf-add-clip", "") end, { h = 17, padH = 6, glyph = "plus", glyphSize = 8 }),
       }),
       ui.column({ gap = 2, flexGrow = 1 }, sRows),
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = string.format("Pág %d/%d", shelfPage, sMax), fontSize = 9, color = "#64748b" }),
+      ui.row({ justify = "space_between", align = "center", height = 14 }, {
+        ui.label({ text = string.format("Pág %d/%d", shelfPage, sMax), fontSize = 8, color = "#64748b" }),
         ui.row({ gap = 2 }, {
-          ui.button({ glyph = "chevron-left", glyphSize = 10, variant = "ghost", onClick = function() if shelfPage > 1 then shelfPage -= 1; render() end end }),
-          ui.button({ glyph = "chevron-right", glyphSize = 10, variant = "ghost", onClick = function() if shelfPage < sMax then shelfPage += 1; render() end end }),
+          miniIcon("sh-pl", "chevron-left", function() if shelfPage > 1 then shelfPage -= 1; render() end end, { box = 14, size = 9 }),
+          miniIcon("sh-pr", "chevron-right", function() if shelfPage < sMax then shelfPage += 1; render() end end, { box = 14, size = 9 }),
         }),
       }),
     }),
-    darkCard(cardW, 126, {
-      ui.row({ gap = 4, align = "center" }, {
+    darkCard(cardW, bodyH, {
+      ui.row({ gap = 3, align = "center" }, {
         ui.input({
           key = "v3-clip-q-" .. tostring(clipInputKey),
           placeholder = "Buscar clip…",
           flexGrow = 1,
           onChange = function(val) clipQuery = val; refreshClip(val) end,
         }),
-        ui.button({ glyph = "trash", glyphSize = 10, variant = "ghost", tooltip = "Limpiar no fijados", onClick = function() sendService("clip-clear-unpinned", "") end }),
+        miniIcon("cp-clr", "trash", function() sendService("clip-clear-unpinned", "") end, { box = 16, size = 10, tooltip = "Limpiar no fijados" }),
       }),
       ui.column({ gap = 2, flexGrow = 1 }, cRows),
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = string.format("Pág %d/%d", clipPage, cMax), fontSize = 9, color = "#64748b" }),
+      ui.row({ justify = "space_between", align = "center", height = 14 }, {
+        ui.label({ text = string.format("Pág %d/%d", clipPage, cMax), fontSize = 8, color = "#64748b" }),
         ui.row({ gap = 2 }, {
-          ui.button({ glyph = "chevron-left", glyphSize = 10, variant = "ghost", onClick = function() if clipPage > 1 then clipPage -= 1; render() end end }),
-          ui.button({ glyph = "chevron-right", glyphSize = 10, variant = "ghost", onClick = function() if clipPage < cMax then clipPage += 1; render() end end }),
+          miniIcon("cp-pl", "chevron-left", function() if clipPage > 1 then clipPage -= 1; render() end end, { box = 14, size = 9 }),
+          miniIcon("cp-pr", "chevron-right", function() if clipPage < cMax then clipPage += 1; render() end end, { box = 14, size = 9 }),
         }),
       }),
     }),
@@ -1286,23 +1330,23 @@ local function renderShelfAndClip(cardW)
 end
 
 local function renderAsk()
-  local chunkSize = 120
+  local chunkSize = 105
   local cleanOut = tostring(aiOutput or ""):gsub("[\r\n]+", " ")
   local maxPage = math.max(1, math.ceil(#cleanOut / chunkSize))
   if askPage > maxPage then askPage = maxPage end
   local slice = cleanOut:sub((askPage - 1) * chunkSize + 1, askPage * chunkSize)
 
-  return ui.column({ gap = 6, flexGrow = 1 }, {
-    ui.row({ gap = 5, align = "center" }, {
-      ui.button({ text = "Ask", variant = askMode == "ask" and "primary" or "ghost", onClick = function() askMode = "ask"; render() end }),
-      ui.button({ text = "Translate", variant = askMode == "translate" and "primary" or "ghost", onClick = function() askMode = "translate"; render() end }),
-      ui.button({ text = "OCR", glyph = "scan", glyphSize = 11, variant = "ghost", onClick = function() sendService("ocr", "") end }),
-      ui.label({ text = aiSource ~= "" and ("· " .. aiSource) or "· Needle 3", fontSize = 10, color = "#38bdf8", flexGrow = 1 }),
-      ui.button({ glyph = "copy", glyphSize = 11, variant = "ghost", tooltip = "Copiar completo", onClick = function() noctalia.copyToClipboard(aiOutput, "text/plain") end }),
+  return ui.column({ gap = 4, flexGrow = 1 }, {
+    ui.row({ gap = 4, align = "center", height = 20 }, {
+      miniPill("ask-m-a", "Ask", askMode == "ask", function() askMode = "ask"; render() end, { h = 18, padH = 8 }),
+      miniPill("ask-m-t", "Translate", askMode == "translate", function() askMode = "translate"; render() end, { h = 18, padH = 8 }),
+      miniPill("ask-ocr", "OCR", false, function() sendService("ocr", "") end, { h = 18, padH = 7, glyph = "scan", glyphSize = 9 }),
+      ui.label({ text = aiSource ~= "" and ("· " .. aiSource) or "· Needle 3", fontSize = 8, color = "#38bdf8", flexGrow = 1 }),
+      miniIcon("ask-cp", "copy", function() noctalia.copyToClipboard(aiOutput, "text/plain") end, { box = 18, size = 10, tooltip = "Copiar completo" }),
     }),
     ui.input({
       key = "v3-ask-in",
-      placeholder = askMode == "translate" and "Texto a traducir (auto ES ↔ EN)…" or "Ej: 'registra 250ml', '100usd to cop=', o pregunta…",
+      placeholder = askMode == "translate" and "Texto a traducir (ES ↔ EN)…" or "Ej: 'registra 250ml', '100usd to cop='…",
       onSubmit = function(val)
         local quick, src = evalQuick(val)
         if quick then
@@ -1320,71 +1364,71 @@ local function renderAsk()
         end)
       end,
     }),
-    ui.row({ height = 54, padding = 8, gap = 6, radius = 10, fill = "#12151cff", border = "#ffffff12", borderWidth = 1, align = "center" }, {
-      ui.label({ text = slice, fontSize = 11, color = "#e2e8f0", flexGrow = 1 }),
+    ui.row({ height = 42, padding = 6, gap = 4, radius = 8, fill = "#12151cff", border = "#ffffff12", borderWidth = 1, align = "center" }, {
+      ui.label({ text = slice, fontSize = 9, color = "#e2e8f0", flexGrow = 1 }),
       maxPage > 1 and ui.row({ gap = 2 }, {
-        ui.button({ glyph = "chevron-left", glyphSize = 10, variant = "ghost", onClick = function() if askPage > 1 then askPage -= 1; render() end end }),
-        ui.label({ text = askPage .. "/" .. maxPage, fontSize = 9, color = "#64748b" }),
-        ui.button({ glyph = "chevron-right", glyphSize = 10, variant = "ghost", onClick = function() if askPage < maxPage then askPage += 1; render() end end }),
+        miniIcon("ask-pl", "chevron-left", function() if askPage > 1 then askPage -= 1; render() end end, { box = 14, size = 9 }),
+        ui.label({ text = askPage .. "/" .. maxPage, fontSize = 8, color = "#64748b" }),
+        miniIcon("ask-pr", "chevron-right", function() if askPage < maxPage then askPage += 1; render() end end, { box = 14, size = 9 }),
       }) or ui.box({ width = 1, height = 1 }),
     }),
   })
 end
 
 local function renderSettings()
-  local switcher = ui.row({ key = "cfg-switcher", gap = 4, align = "center" }, {
-    ui.button({ key = "cfg-tab-water", text = "Agua", controlSize = "sm", variant = settingsSub == "water" and "primary" or "ghost", onClick = function() settingsSub = "water"; render() end }),
-    ui.button({ key = "cfg-tab-gcal", text = "GCal", controlSize = "sm", variant = settingsSub == "gcal" and "primary" or "ghost", onClick = function() settingsSub = "gcal"; sendService("gcal-status", ""); render() end }),
-    ui.button({ key = "cfg-tab-key", text = "API Key", controlSize = "sm", variant = settingsSub == "key" and "primary" or "ghost", onClick = function() settingsSub = "key"; refreshSecretStatus(); render() end }),
-    ui.button({ key = "cfg-tab-notch", text = "Notch", controlSize = "sm", variant = settingsSub == "notch" and "primary" or "ghost", onClick = function() settingsSub = "notch"; render() end }),
+  local switcher = ui.row({ key = "cfg-switcher", gap = 4, align = "center", height = 20 }, {
+    miniPill("cfg-tab-water", "Agua", settingsSub == "water", function() settingsSub = "water"; render() end, { h = 18, padH = 8 }),
+    miniPill("cfg-tab-gcal", "GCal", settingsSub == "gcal", function() settingsSub = "gcal"; sendService("gcal-status", ""); render() end, { h = 18, padH = 8 }),
+    miniPill("cfg-tab-key", "API Key", settingsSub == "key", function() settingsSub = "key"; refreshSecretStatus(); render() end, { h = 18, padH = 8 }),
+    miniPill("cfg-tab-notch", "Notch", settingsSub == "notch", function() settingsSub = "notch"; render() end, { h = 18, padH = 8 }),
   })
 
   if settingsSub == "water" then
-    local curB = tonumber(noctalia.state.get("cfg_water_bottle")) or 750
-    local curS = tonumber(noctalia.state.get("cfg_water_sip")) or 250
-    local curI = tonumber(noctalia.state.get("cfg_water_interval")) or 25
-    return ui.column({ key = "cfg-body-water", gap = 4, flexGrow = 1 }, {
+    local curB = tonumber(noctalia.state.get("cfg_water_bottle")) or 500
+    local curS = tonumber(noctalia.state.get("cfg_water_sip")) or 42
+    local curI = tonumber(noctalia.state.get("cfg_water_interval")) or 15
+    return ui.column({ key = "cfg-body-water", gap = 5, flexGrow = 1 }, {
       switcher,
-      ui.row({ key = "cfg-w-bottle", gap = 4, align = "center", justify = "start" }, {
-        ui.label({ key = "cfg-lbl-b", text = "Termo:", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ key = "cfg-b-500", text = "500", controlSize = "sm", variant = curB == 500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 500) end }),
-        ui.button({ key = "cfg-b-750", text = "750", controlSize = "sm", variant = curB == 750 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 750) end }),
-        ui.button({ key = "cfg-b-1000", text = "1L", controlSize = "sm", variant = curB == 1000 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1000) end }),
-        ui.button({ key = "cfg-b-1500", text = "1.5L", controlSize = "sm", variant = curB == 1500 and "primary" or "ghost", onClick = function() setPref("water_bottle_ml", 1500) end }),
+      ui.row({ key = "cfg-w-bottle", gap = 4, align = "center", justify = "start", height = 19 }, {
+        ui.label({ key = "cfg-lbl-b", text = "Termo:", fontSize = 9, color = "#94a3b8", width = 38 }),
+        miniPill("cfg-b-500", "500", curB == 500, function() setPref("water_bottle_ml", 500) end, { h = 18, padH = 7 }),
+        miniPill("cfg-b-750", "750", curB == 750, function() setPref("water_bottle_ml", 750) end, { h = 18, padH = 7 }),
+        miniPill("cfg-b-1000", "1L", curB == 1000, function() setPref("water_bottle_ml", 1000) end, { h = 18, padH = 7 }),
+        miniPill("cfg-b-1500", "1.5L", curB == 1500, function() setPref("water_bottle_ml", 1500) end, { h = 18, padH = 7 }),
       }),
-      ui.row({ key = "cfg-w-sip", gap = 4, align = "center", justify = "start" }, {
-        ui.label({ key = "cfg-lbl-s", text = "Toma: ", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ key = "cfg-s-150", text = "150", controlSize = "sm", variant = curS == 150 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 150) end }),
-        ui.button({ key = "cfg-s-200", text = "200", controlSize = "sm", variant = curS == 200 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 200) end }),
-        ui.button({ key = "cfg-s-250", text = "250", controlSize = "sm", variant = curS == 250 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 250) end }),
-        ui.button({ key = "cfg-s-300", text = "300", controlSize = "sm", variant = curS == 300 and "primary" or "ghost", onClick = function() setPref("water_sip_ml", 300) end }),
+      ui.row({ key = "cfg-w-sip", gap = 4, align = "center", justify = "start", height = 19 }, {
+        ui.label({ key = "cfg-lbl-s", text = "Toma:", fontSize = 9, color = "#94a3b8", width = 38 }),
+        miniPill("cfg-s-150", "150", curS == 150, function() setPref("water_sip_ml", 150) end, { h = 18, padH = 7 }),
+        miniPill("cfg-s-200", "200", curS == 200, function() setPref("water_sip_ml", 200) end, { h = 18, padH = 7 }),
+        miniPill("cfg-s-250", "250", curS == 250, function() setPref("water_sip_ml", 250) end, { h = 18, padH = 7 }),
+        miniPill("cfg-s-300", "300", curS == 300, function() setPref("water_sip_ml", 300) end, { h = 18, padH = 7 }),
       }),
-      ui.row({ key = "cfg-w-int", gap = 4, align = "center", justify = "start" }, {
-        ui.label({ key = "cfg-lbl-i", text = "Cada: ", fontSize = 10, color = "#94a3b8" }),
-        ui.button({ key = "cfg-i-15", text = "15m", controlSize = "sm", variant = curI == 15 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 15) end }),
-        ui.button({ key = "cfg-i-25", text = "25m", controlSize = "sm", variant = curI == 25 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 25) end }),
-        ui.button({ key = "cfg-i-35", text = "35m", controlSize = "sm", variant = curI == 35 and "primary" or "ghost", onClick = function() setPref("water_interval_min", 35) end }),
-        ui.button({ key = "cfg-i-test", text = "Probar", glyph = "bell", glyphSize = 11, controlSize = "sm", variant = "ghost", onClick = function() sendService("water-test-notify", "") end }),
+      ui.row({ key = "cfg-w-int", gap = 4, align = "center", justify = "start", height = 19 }, {
+        ui.label({ key = "cfg-lbl-i", text = "Cada:", fontSize = 9, color = "#94a3b8", width = 38 }),
+        miniPill("cfg-i-15", "15m", curI == 15, function() setPref("water_interval_min", 15) end, { h = 18, padH = 7 }),
+        miniPill("cfg-i-25", "25m", curI == 25, function() setPref("water_interval_min", 25) end, { h = 18, padH = 7 }),
+        miniPill("cfg-i-35", "35m", curI == 35, function() setPref("water_interval_min", 35) end, { h = 18, padH = 7 }),
+        miniPill("cfg-i-test", "Probar", false, function() sendService("water-test-notify", "") end, { h = 18, padH = 7, glyph = "bell", glyphSize = 9 }),
       }),
     })
   elseif settingsSub == "gcal" then
     local gStatus = tostring(noctalia.state.get("gcal_status") or "Sin URL .ics configurada")
     local gOn = noctalia.state.get("cfg_gcal_enabled") == true
-    return ui.column({ gap = 6, flexGrow = 1 }, {
+    return ui.column({ gap = 5, flexGrow = 1 }, {
       switcher,
-      ui.label({ text = "Google Calendar (.ics en Secret Service) · " .. trunc(gStatus, 34), fontSize = 10, color = "#94a3b8" }),
+      ui.label({ text = "Google Calendar · " .. trunc(gStatus, 34), fontSize = 8, color = "#94a3b8" }),
       ui.input({
         key = "v3-gcal-ics-" .. tostring(gcalInputKey),
         password = true,
-        placeholder = "Pega URL secreta .ics (https://calendar.google.com/…)",
+        placeholder = "Pega URL secreta .ics…",
         onChange = function(val) gcalDraft = val end,
         onSubmit = function(val) gcalDraft = val; saveGcalUrl() end,
       }),
-      ui.row({ gap = 5, align = "center" }, {
-        ui.button({ text = "Guardar", glyph = "lock", glyphSize = 10, controlSize = "sm", variant = "primary", onClick = saveGcalUrl }),
-        ui.button({ text = "Sinc.", glyph = "refresh", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function() sendService("gcal-sync", "") end }),
-        ui.button({ text = gOn and "ON" or "OFF", controlSize = "sm", variant = gOn and "primary" or "ghost", onClick = function() setPref("enable_google_calendar", gOn and "false" or "true") end }),
-        ui.button({ text = "Borrar", glyph = "trash", glyphSize = 10, controlSize = "sm", variant = "ghost", onClick = function() sendService("gcal-clear", "") end }),
+      ui.row({ gap = 4, align = "center" }, {
+        miniPill("gc-save", "Guardar", true, saveGcalUrl, { h = 19, padH = 8, glyph = "lock", glyphSize = 9 }),
+        miniPill("gc-sync", "Sinc.", false, function() sendService("gcal-sync", "") end, { h = 19, padH = 8, glyph = "refresh", glyphSize = 9 }),
+        miniPill("gc-on", gOn and "ON" or "OFF", gOn, function() setPref("enable_google_calendar", gOn and "false" or "true") end, { h = 19, padH = 8 }),
+        miniPill("gc-del", "Borrar", false, function() sendService("gcal-clear", "") end, { h = 19, padH = 8, glyph = "trash", glyphSize = 9 }),
       }),
     })
   elseif settingsSub == "notch" then
@@ -1395,28 +1439,28 @@ local function renderSettings()
     local depsSt = tostring(noctalia.state.get("deps_status") or "")
     return ui.column({ key = "cfg-body-notch", gap = 6, flexGrow = 1 }, {
       switcher,
-      ui.row({ key = "cfg-n-size", gap = 6, align = "center" }, {
-        ui.label({ text = lang == "en" and "Size:" or "Tamaño:", fontSize = 11, color = "#94a3b8" }),
-        ui.button({ text = "S", controlSize = "sm", variant = sz == "small" and "primary" or "ghost", onClick = function() setPref("notch_size", "small") end }),
-        ui.button({ text = "M", controlSize = "sm", variant = sz == "medium" and "primary" or "ghost", onClick = function() setPref("notch_size", "medium") end }),
-        ui.button({ text = "L", controlSize = "sm", variant = sz == "large" and "primary" or "ghost", onClick = function() setPref("notch_size", "large") end }),
-        ui.label({ text = lang == "en" and "Lang:" or "Idioma:", fontSize = 11, color = "#94a3b8" }),
-        ui.button({ text = "ES", controlSize = "sm", variant = lang == "es" and "primary" or "ghost", onClick = function() setPref("ui_lang", "es") end }),
-        ui.button({ text = "EN", controlSize = "sm", variant = lang == "en" and "primary" or "ghost", onClick = function() setPref("ui_lang", "en") end }),
+      ui.row({ key = "cfg-n-size", gap = 4, align = "center", height = 19 }, {
+        ui.label({ text = lang == "en" and "Size:" or "Tam.:", fontSize = 9, color = "#94a3b8" }),
+        miniPill("n-sz-s", "S", sz == "small", function() setPref("notch_size", "small") end, { h = 18, padH = 8 }),
+        miniPill("n-sz-m", "M", sz == "medium", function() setPref("notch_size", "medium") end, { h = 18, padH = 8 }),
+        miniPill("n-sz-l", "L", sz == "large", function() setPref("notch_size", "large") end, { h = 18, padH = 8 }),
+        ui.label({ text = lang == "en" and "Lang:" or "Idioma:", fontSize = 9, color = "#94a3b8" }),
+        miniPill("n-lg-es", "ES", lang == "es", function() setPref("ui_lang", "es") end, { h = 18, padH = 8 }),
+        miniPill("n-lg-en", "EN", lang == "en", function() setPref("ui_lang", "en") end, { h = 18, padH = 8 }),
       }),
-      ui.row({ key = "cfg-n-opts", gap = 5, align = "center" }, {
-        ui.button({ text = glass and "Glass: ON" or "Glass: OFF", controlSize = "sm", variant = glass and "primary" or "ghost", onClick = function() setPref("notch_glass", glass and "false" or "true") end }),
-        ui.button({ text = mascot and "Mascota: ON" or "Mascota: OFF", controlSize = "sm", variant = mascot and "primary" or "ghost", onClick = function() setPref("enable_mascot", mascot and "false" or "true") end }),
-        ui.button({ text = "Deps", glyph = "package", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Verificar dependencias del sistema", onClick = function() sendService("deps-check", "all") end }),
-        ui.button({ text = "Widgets", controlSize = "sm", variant = "ghost", onClick = function() activeTab = "widgets"; triggerTabAnim(); render() end }),
+      ui.row({ key = "cfg-n-opts", gap = 4, align = "center", height = 19 }, {
+        miniPill("n-glass", glass and "Glass: ON" or "Glass: OFF", glass, function() setPref("notch_glass", glass and "false" or "true") end, { h = 18, padH = 7 }),
+        miniPill("n-masc", mascot and "Masc.: ON" or "Masc.: OFF", mascot, function() setPref("enable_mascot", mascot and "false" or "true") end, { h = 18, padH = 7 }),
+        miniPill("n-deps", "Deps", false, function() sendService("deps-check", "all") end, { h = 18, padH = 7, glyph = "package", glyphSize = 9, tooltip = "Verificar dependencias" }),
+        miniPill("n-widg", "Widgets", false, function() activeTab = "widgets"; triggerTabAnim(); render() end, { h = 18, padH = 7 }),
       }),
-      depsSt ~= "" and ui.label({ text = trunc(depsSt, 52), fontSize = 9, color = depsSt:find("OK") and "#4ade80" or "#fbbf24" }) or ui.box({ width = 1, height = 1 }),
+      depsSt ~= "" and ui.label({ text = trunc(depsSt, 52), fontSize = 8, color = depsSt:find("OK") and "#4ade80" or "#fbbf24" }) or ui.box({ width = 1, height = 1 }),
     })
   end
 
-  return ui.column({ gap = 6, flexGrow = 1 }, {
+  return ui.column({ gap = 5, flexGrow = 1 }, {
     switcher,
-    ui.label({ text = secretStatus, fontSize = 10, color = "#94a3b8" }),
+    ui.label({ text = secretStatus, fontSize = 8, color = "#94a3b8" }),
     ui.input({
       key = "v3-gemini-key-" .. tostring(keyInputKey),
       password = true,
@@ -1424,11 +1468,11 @@ local function renderSettings()
       onChange = function(val) secretDraft = val end,
       onSubmit = function(val) secretDraft = val; saveSecretKey() end,
     }),
-    ui.row({ gap = 6, align = "center" }, {
-      ui.button({ text = "Guardar", glyph = "lock", glyphSize = 11, variant = "primary", onClick = saveSecretKey }),
-      ui.button({ text = "Probar", glyph = "check", glyphSize = 11, variant = "ghost", onClick = testSecretKey }),
-      ui.button({ text = "Borrar", glyph = "trash", glyphSize = 11, variant = "ghost", onClick = deleteSecretKey }),
-      ui.label({ text = trunc(secretMsg, 32), fontSize = 10, color = "#7dd3fc", flexGrow = 1 }),
+    ui.row({ gap = 4, align = "center" }, {
+      miniPill("ak-save", "Guardar", true, saveSecretKey, { h = 19, padH = 8, glyph = "lock", glyphSize = 9 }),
+      miniPill("ak-test", "Probar", false, testSecretKey, { h = 19, padH = 8, glyph = "check", glyphSize = 9 }),
+      miniPill("ak-del", "Borrar", false, deleteSecretKey, { h = 19, padH = 8, glyph = "trash", glyphSize = 9 }),
+      ui.label({ text = trunc(secretMsg, 26), fontSize = 8, color = "#7dd3fc", flexGrow = 1 }),
     }),
   })
 end
@@ -1436,13 +1480,14 @@ end
 function render()
   syncState()
   local w, h, cardW = getDims()
+  local bodyH = getBodyH(h)
   local body
-  if activeTab == "calendar" then body = renderCalendar(w)
-  elseif activeTab == "focus" then body = renderFocus(w)
-  elseif activeTab == "water" then body = renderWater(w)
-  elseif activeTab == "todo" then body = renderTodo(cardW)
-  elseif activeTab == "widgets" then body = renderWidgets(cardW)
-  elseif activeTab == "shelf" then body = renderShelfAndClip(cardW)
+  if activeTab == "calendar" then body = renderCalendar(w, bodyH)
+  elseif activeTab == "focus" then body = renderFocus(w, bodyH)
+  elseif activeTab == "water" then body = renderWater(w, bodyH)
+  elseif activeTab == "todo" then body = renderTodo(cardW, bodyH)
+  elseif activeTab == "widgets" then body = renderWidgets(cardW, bodyH)
+  elseif activeTab == "shelf" then body = renderShelfAndClip(cardW, bodyH)
   elseif activeTab == "ask" then body = renderAsk()
   elseif activeTab == "settings" then body = renderSettings()
   else body = renderMedia(w) end
@@ -1451,16 +1496,16 @@ function render()
     key = "v3-card-expanded",
     width = w,
     height = h,
-    padding = 12,
-    gap = 8,
-    radius = 20,
+    padding = 8,
+    gap = 5,
+    radius = 16,
     opacity = shellAlpha,
     fill = getShellFill(),
     border = "#ffffff20",
     borderWidth = 1,
   }, {
-    ui.row({ height = 28, justify = "space_between", align = "center", gap = 4 }, {
-      ui.row({ gap = 2, align = "center" }, {
+    ui.row({ height = 22, justify = "space_between", align = "center", gap = 3 }, {
+      ui.row({ gap = 1, align = "center" }, {
         tabBtn("media", "music", "Media & Letras"),
         tabBtn("calendar", "calendar", "Calendario mensual"),
         tabBtn("focus", "clock", "Pomodoro"),
@@ -1471,10 +1516,10 @@ function render()
         tabBtn("ask", "sparkles", "Ask & Translate"),
         tabBtn("settings", "settings", "Ajustes"),
       }),
-      ui.row({ gap = 5, align = "center" }, {
-        ui.label({ text = os.date("%a %H:%M"), fontSize = 10, color = "#94a3b8" }),
-        ui.button({ glyph = pinned and "pinned-off" or "pin", glyphSize = 12, variant = pinned and "primary" or "ghost", onClick = function() pinned = not pinned; noctalia.state.set("notch_pinned", pinned); render() end }),
-        ui.button({ glyph = "chevron-up", glyphSize = 12, variant = "ghost", onClick = function() sendService("notch-close", "") end }),
+      ui.row({ gap = 4, align = "center" }, {
+        ui.label({ text = os.date("%a %H:%M"), fontSize = 9, color = "#94a3b8" }),
+        miniIcon("hdr-pin", pinned and "pinned-off" or "pin", function() pinned = not pinned; noctalia.state.set("notch_pinned", pinned); render() end, { box = 18, size = 10, radius = 6, active = pinned, fill = pinned and "#1d8cf8" or "#00000000", border = pinned and "#38bdf8" or "#00000000", color = pinned and "#f8fafc" or "#94a3b8", tooltip = pinned and "Soltar" or "Fijar" }),
+        miniIcon("hdr-close", "chevron-up", function() sendService("notch-close", "") end, { box = 18, size = 10, radius = 6, tooltip = "Cerrar" }),
       }),
     }),
     ui.column({ flexGrow = 1, opacity = tabAlpha }, { body }),

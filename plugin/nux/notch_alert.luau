@@ -27,9 +27,9 @@ end
 local function pillBtn(key, label, fill, textColor, borderColor, onClickFn)
   return ui.row({
     key = key,
-    height = 28,
-    paddingH = 12,
-    radius = 14,
+    height = 22,
+    paddingH = 8,
+    radius = 11,
     fill = fill,
     border = borderColor or "#00000000",
     borderWidth = borderColor and 1 or 0,
@@ -37,7 +37,7 @@ local function pillBtn(key, label, fill, textColor, borderColor, onClickFn)
     justify = "center",
     onClick = onClickFn,
   }, {
-    ui.label({ text = label, fontSize = 11, fontWeight = "bold", color = textColor }),
+    ui.label({ text = label, fontSize = 9, fontWeight = "bold", color = textColor }),
   })
 end
 
@@ -51,7 +51,7 @@ function render()
   local title, sub, iconName, primaryLbl, primaryEv, showSnooze
   if mode == "refill" then
     title = en and "Time to Refill" or "Hora de rellenar"
-    sub = en and "Your bottle is probably empty" or "Tu termo probablemente está vacío"
+    sub = en and "Bottle is likely empty" or "Tu termo está vacío"
     iconName = "droplet-plus"
     primaryLbl = en and "Refilled" or "Rellené"
     primaryEv = "water-alert-refilled"
@@ -99,30 +99,30 @@ function render()
 
   layer.render(ui.row({
     key = "nux-alert-fixed",
-    width = 396,
-    height = 56,
-    paddingH = 12,
-    paddingV = 8,
-    gap = 10,
-    radius = 18,
+    width = 284,
+    height = 40,
+    paddingH = 8,
+    paddingV = 5,
+    gap = 7,
+    radius = 14,
     fill = getShellFill(),
     border = "#28b6f644",
     borderWidth = 1,
     align = "center",
     justify = "space_between",
   }, {
-    ui.row({ gap = 10, align = "center", flexGrow = 1 }, {
-      ui.row({ width = 38, height = 38, radius = 19, fill = ringBg, border = "#28b6f62e", borderWidth = 1, align = "center", justify = "center" }, {
-        ui.row({ width = 28, height = 28, radius = 14, fill = "#050910", border = ringBdr, borderWidth = 1, align = "center", justify = "center" }, {
-          ui.glyph({ name = iconName, size = 14, color = accent }),
+    ui.row({ gap = 7, align = "center", flexGrow = 1 }, {
+      ui.row({ width = 28, height = 28, radius = 14, fill = ringBg, border = "#28b6f62e", borderWidth = 1, align = "center", justify = "center" }, {
+        ui.row({ width = 20, height = 20, radius = 10, fill = "#050910", border = ringBdr, borderWidth = 1, align = "center", justify = "center" }, {
+          ui.glyph({ name = iconName, size = 11, color = accent }),
         }),
       }),
-      ui.column({ gap = 1, flexGrow = 1 }, {
-        ui.label({ text = title, fontSize = 12, fontWeight = "bold", color = "#f8fafc" }),
-        ui.label({ text = sub, fontSize = 10, color = "#94a3b8" }),
+      ui.column({ gap = 0, flexGrow = 1 }, {
+        ui.label({ text = title, fontSize = 10, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = sub, fontSize = 8, color = "#94a3b8" }),
       }),
     }),
-    ui.row({ gap = 6, align = "center" }, buttons),
+    ui.row({ gap = 4, align = "center" }, buttons),
   }))
 end
 
