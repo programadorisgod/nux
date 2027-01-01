@@ -19,11 +19,17 @@ local function fmtLiters(ml)
   return string.format("%.2f", v / 1000)
 end
 
-local DAYS_SHORT = { "dom", "lun", "mar", "mié", "jue", "vie", "sáb" }
+local DAYS_ES = { "dom", "lun", "mar", "mié", "jue", "vie", "sáb" }
+local DAYS_EN = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+
+local function isEn()
+  return tostring(noctalia.state.get("cfg_lang") or "es") == "en"
+end
 
 local function fmtPillClock()
   local t = os.date("*t")
-  local wd = DAYS_SHORT[t.wday] or "hoy"
+  local tbl = isEn() and DAYS_EN or DAYS_ES
+  local wd = tbl[t.wday] or (isEn() and "today" or "hoy")
   return string.format("%s %d · %02d:%02d", wd, t.day, t.hour, t.min)
 end
 
@@ -77,7 +83,7 @@ function render()
   elseif media.playing and media.title and media.title ~= "" then
     statusText = trunc(media.title, 18)
   elseif water.refill_needed then
-    statusText = "Termo vacío"
+    statusText = isEn() and "Refill bottle" or "Termo vacío"
   else
     statusText = string.format("%sL · %s", fmtLiters(waterMl), fmtPillClock())
   end
@@ -120,8 +126,10 @@ function render()
 end
 
 noctalia.state.watch("water_ml", function() render() end)
+noctalia.state.watch("water_refill_needed", function() render() end)
 noctalia.state.watch("pomo_remaining", function() render() end)
 noctalia.state.watch("media_json", function() render() end)
+noctalia.state.watch("cfg_lang", function() render() end)
 noctalia.state.watch("cfg_notch_glass", function() render() end)
 noctalia.state.watch("cfg_mascot", function() render() end)
 
