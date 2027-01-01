@@ -62,6 +62,6 @@ if [ -z "$clean" ]; then
 fi
 
 printf '%s' "$clean" | wl-copy
-preview="$(printf '%s' "$clean" | tr '\r\n' '  ' | cut -c1-60)"
-if [ "${#clean}" -gt 60 ]; then preview="${preview}…"; fi
+preview="$(printf '%s' "$clean" | tr '\r\n' '  ' | awk '{print substr($0, 1, 60)}')"
+if [ "$(printf '%s' "$clean" | wc -m)" -gt 60 ]; then preview="${preview}…"; fi
 notify_ok "Copiado: $preview"

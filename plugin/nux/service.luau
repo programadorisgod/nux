@@ -171,6 +171,14 @@ local function syncWaterDate()
   end
 end
 
+local stateCache = {}
+local function setStateIfChanged(k, v)
+  if stateCache[k] ~= v then
+    stateCache[k] = v
+    noctalia.state.set(k, v)
+  end
+end
+
 local function publishWater()
   syncWaterDate()
   local bMax = bottleSize()
@@ -181,16 +189,16 @@ local function publishWater()
   local nextIn = math.max(0, (tonumber(water.next_reminder_at) or (now + waterIntervalSec())) - now)
   local refillEta = (sipsLeft > 0) and os.date("%H:%M", now + nextIn + (sipsLeft - 1) * waterIntervalSec()) or "Ahora"
 
-  noctalia.state.set("water_ml", water.ml or 0)
-  noctalia.state.set("water_goal", waterGoal())
-  noctalia.state.set("water_streak", water.streak or 0)
-  noctalia.state.set("water_bottle_rem", bRem)
-  noctalia.state.set("water_bottle_max", bMax)
-  noctalia.state.set("water_sips_left", sipsLeft)
-  noctalia.state.set("water_refills_today", water.refills_today or 0)
-  noctalia.state.set("water_next_in_sec", nextIn)
-  noctalia.state.set("water_refill_eta", refillEta)
-  noctalia.state.set("water_refill_needed", bRem < sip)
+  setStateIfChanged("water_ml", water.ml or 0)
+  setStateIfChanged("water_goal", waterGoal())
+  setStateIfChanged("water_streak", water.streak or 0)
+  setStateIfChanged("water_bottle_rem", bRem)
+  setStateIfChanged("water_bottle_max", bMax)
+  setStateIfChanged("water_sips_left", sipsLeft)
+  setStateIfChanged("water_refills_today", water.refills_today or 0)
+  setStateIfChanged("water_next_in_sec", nextIn)
+  setStateIfChanged("water_refill_eta", refillEta)
+  setStateIfChanged("water_refill_needed", bRem < sip)
 end
 
 local function scheduleNextWaterReminder(customSec)
@@ -550,7 +558,8 @@ end
 
 local function pollMedia(force)
   local now = os.time()
-  if not force and (now - lastMediaPoll) < 2 then
+  local interval = expandedOpen and 2 or 5
+  if not force and (now - lastMediaPoll) < interval then
     return
   end
   lastMediaPoll = now
@@ -609,7 +618,7 @@ end
 local lastBatPoll = 0
 local function pollBattery()
   local now = os.time()
-  if (now - lastBatPoll) < 30 then
+  if (now - lastBatPoll) < 60 then
     return
   end
   lastBatPoll = now
@@ -677,6 +686,8 @@ local function isPointInsideCached(cx, cy)
   return false
 end
 
+local pollSystem
+
 local function openExpanded(tab, pinFlag)
   if tab and tab ~= "" then noctalia.state.set("notch_tab", tab) end
   if pinFlag ~= nil then noctalia.state.set("notch_pinned", pinFlag) end
@@ -690,6 +701,9 @@ local function openExpanded(tab, pinFlag)
     noctalia.layer.hide("notch_pill")
     noctalia.layer.show("notch_expanded")
     refreshExpandedBounds()
+    pollMedia(true)
+    pollSystem(true)
+    publishWater()
   else
     bumpNotchCmd("cancel-close")
     if tab and tab ~= "" then bumpNotchCmd("tab:" .. tab)
@@ -749,7 +763,11 @@ local function pollHoverBounds()
   end)
 end
 
+local lastFsPoll = 0
 local function pollFullscreen()
+  local now = os.time()
+  if (now - lastFsPoll) < 3 then return end
+  lastFsPoll = now
   if prefVal("hide_on_fullscreen", true) == false then
     if hiddenByFullscreen then
       hiddenByFullscreen = false
@@ -829,9 +847,10 @@ local lastSysPoll = 0
 local prevNetIface, prevNetRx, prevNetTx, prevNetTs = "", 0, 0, 0
 local prevCpuTot, prevCpuIdle = 0, 0
 
-local function pollSystem(force)
+pollSystem = function(force)
   local now = os.time()
-  if not force and (now - lastSysPoll) < 3 then return end
+  local interval = expandedOpen and 3 or 30
+  if not force and (now - lastSysPoll) < interval then return end
   lastSysPoll = now
   noctalia.runAsync({ "bash", "-c", [[
     cpu_c=0; acpi_c=0; gpu_c=0
@@ -1120,9 +1139,9 @@ local lastSecondTick = 0
 function update()
   if not booted then
     booted = true
+    noctalia.setUpdateInterval(1000)
     boot()
   end
-  noctalia.setUpdateInterval(expandedOpen and 80 or 1000)
 
   local now = os.time()
   if now ~= lastSecondTick then
@@ -1165,7 +1184,10 @@ function update()
         sendWaterReminder(false)
       end
     end
-    publishWater()
+    -- Solo publicar water_next_in_sec cada segundo si el notch está abierto (en reposo actualiza cada 15s)
+    if expandedOpen or (now % 15 == 0) then
+      publishWater()
+    end
   end
 
   pollMedia(false)
