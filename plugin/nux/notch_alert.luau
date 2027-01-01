@@ -27,7 +27,7 @@ end
 local function pillBtn(key, label, fill, textColor, borderColor, onClickFn)
   return ui.row({
     key = key,
-    height = 22,
+    height = 21,
     paddingH = 8,
     radius = 11,
     fill = fill,
@@ -51,7 +51,7 @@ function render()
   local title, sub, iconName, primaryLbl, primaryEv, showSnooze
   if mode == "refill" then
     title = en and "Time to Refill" or "Hora de rellenar"
-    sub = en and "Bottle is likely empty" or "Tu termo está vacío"
+    sub = en and "Bottle likely empty" or "Termo vacío"
     iconName = "droplet-plus"
     primaryLbl = en and "Refilled" or "Rellené"
     primaryEv = "water-alert-refilled"
@@ -99,11 +99,11 @@ function render()
 
   layer.render(ui.row({
     key = "nux-alert-fixed",
-    width = 284,
-    height = 40,
-    paddingH = 8,
-    paddingV = 5,
-    gap = 7,
+    width = 250,
+    height = 38,
+    paddingH = 7,
+    paddingV = 4,
+    gap = 6,
     radius = 14,
     fill = getShellFill(),
     border = "#28b6f644",
@@ -111,9 +111,9 @@ function render()
     align = "center",
     justify = "space_between",
   }, {
-    ui.row({ gap = 7, align = "center", flexGrow = 1 }, {
-      ui.row({ width = 28, height = 28, radius = 14, fill = ringBg, border = "#28b6f62e", borderWidth = 1, align = "center", justify = "center" }, {
-        ui.row({ width = 20, height = 20, radius = 10, fill = "#050910", border = ringBdr, borderWidth = 1, align = "center", justify = "center" }, {
+    ui.row({ gap = 6, align = "center", flexGrow = 1 }, {
+      ui.row({ width = 26, height = 26, radius = 13, fill = ringBg, border = "#28b6f62e", borderWidth = 1, align = "center", justify = "center" }, {
+        ui.row({ width = 18, height = 18, radius = 9, fill = "#050910", border = ringBdr, borderWidth = 1, align = "center", justify = "center" }, {
           ui.glyph({ name = iconName, size = 11, color = accent }),
         }),
       }),
