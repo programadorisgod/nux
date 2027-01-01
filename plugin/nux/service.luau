@@ -116,6 +116,9 @@ local function publishPrefs()
   noctalia.state.set("cfg_water_auto", prefVal("water_reminders_enabled", true) ~= false)
   noctalia.state.set("cfg_water_start_h", tonumber(prefVal("water_active_start", 8)) or 8)
   noctalia.state.set("cfg_water_end_h", tonumber(prefVal("water_active_end", 17)) or 17)
+  noctalia.state.set("cfg_posture_enabled", prefVal("posture_reminders_enabled", true) ~= false)
+  noctalia.state.set("cfg_posture_interval", math.max(5, tonumber(prefVal("posture_interval_min", 30)) or 30))
+  noctalia.state.set("cfg_posture_only_focus", prefVal("posture_only_during_focus", false) == true)
 end
 
 local function setPref(key, rawVal)
@@ -500,6 +503,43 @@ local function publishPomo()
   setStateIfChanged("pomo_remaining", pomo.remaining)
   setStateIfChanged("pomo_total", pomo.total)
   setStateIfChanged("pomo_sessions", pomo.sessions_today)
+end
+
+-- ── Recordatorio de postura (todo el día por defecto, 30 min ergonómico) ────
+local posture = {
+  elapsed = 0,
+  tip_idx = 1,
+  checks_today = 0,
+  date = todayKey(),
+}
+
+local function postureEnabled()
+  return prefVal("posture_reminders_enabled", true) ~= false
+end
+
+local function postureIntervalSec()
+  return math.max(5, tonumber(prefVal("posture_interval_min", 30)) or 30) * 60
+end
+
+local function postureOnlyFocus()
+  return prefVal("posture_only_during_focus", false) == true
+end
+
+local function publishPosture()
+  setStateIfChanged("posture_tip_idx", posture.tip_idx)
+  setStateIfChanged("posture_checks_today", posture.checks_today)
+end
+
+local function triggerPostureAlert(forcePreview)
+  if not forcePreview then
+    if alertVisible or hiddenByFullscreen then
+      posture.elapsed = math.max(0, postureIntervalSec() - 120)
+      return
+    end
+  end
+  posture.tip_idx = ((posture.tip_idx) % 4) + 1
+  publishPosture()
+  showWaterAlert("posture")
 end
 
 local function setPomoPhase(modeName, stepNum, autoRun, customMins)
@@ -1232,6 +1272,22 @@ function update()
       end
     end
 
+    -- Motor automático de postura (persistente hasta pulsar Listo/Luego)
+    if posture.date ~= todayKey() then
+      posture.date = todayKey()
+      posture.checks_today = 0
+      publishPosture()
+    end
+    if postureEnabled() then
+      local shouldTick = (not postureOnlyFocus()) or (pomo.running and pomo.mode == "focus")
+      if shouldTick then
+        posture.elapsed += 1
+        if posture.elapsed >= postureIntervalSec() then
+          triggerPostureAlert(false)
+        end
+      end
+    end
+
     -- Motor automático de recordatorios de agua
     if waterAutoEnabled() and isWithinWaterWindow() and (water.ml or 0) < waterGoal() then
       if now >= (tonumber(water.next_reminder_at) or (now + waterIntervalSec())) then
@@ -1409,6 +1465,25 @@ function onIpc(event, payload)
     publishPomo()
   elseif event == "pomo-alert-test" then
     showWaterAlert(tostring(payload or "") ~= "" and tostring(payload) or "pomo-break")
+  elseif event == "posture-toggle" then
+    setPref("posture_reminders_enabled", postureEnabled() and "false" or "true")
+  elseif event == "posture-ack" then
+    hideWaterAlert()
+    posture.elapsed = 0
+    posture.checks_today += 1
+    publishPosture()
+  elseif event == "posture-snooze" then
+    hideWaterAlert()
+    posture.elapsed = math.max(0, postureIntervalSec() - 300)
+  elseif event == "posture-test" then
+    local forced = tonumber(payload)
+    if forced and forced >= 1 and forced <= 4 then
+      posture.tip_idx = forced
+      publishPosture()
+      showWaterAlert("posture")
+    else
+      triggerPostureAlert(true)
+    end
   elseif event == "todo-add" then addTodo(payload)
   elseif event == "todo-add-dated" then
     local dd, txt = tostring(payload or ""):match("^([^|]+)|(.*)$")

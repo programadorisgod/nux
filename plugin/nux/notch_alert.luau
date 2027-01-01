@@ -143,6 +143,7 @@ function render()
 
   local title, sub, iconName, primaryLbl, primaryEv, showSnooze
   local isPomo = (mode == "pomo-break" or mode == "pomo-long" or mode == "pomo-focus")
+  local isPosture = (mode == "posture")
   local isGoal = (mode == "goal")
   if mode == "refill" then
     title = en and "Time to Refill" or "Hora de rellenar"
@@ -158,6 +159,27 @@ function render()
     primaryLbl = "OK"
     primaryEv = "water-alert-dismiss"
     showSnooze = false
+  elseif mode == "posture" then
+    local tipIdx = math.max(1, math.min(4, tonumber(noctalia.state.get("posture_tip_idx")) or 1))
+    local tipsEs = {
+      { "Postura recta", "Relaja hombros" },
+      { "Espalda apoyada", "Cuello neutro" },
+      { "Pies al suelo", "Suelta mandíbula" },
+      { "Ponte de pie", "Estira 30 seg" },
+    }
+    local tipsEn = {
+      { "Check posture", "Drop shoulders" },
+      { "Back supported", "Neck neutral" },
+      { "Feet flat", "Unclench jaw" },
+      { "Stand briefly", "Stretch 30 sec" },
+    }
+    local pair = (en and tipsEn or tipsEs)[tipIdx]
+    title = pair[1]
+    sub = pair[2]
+    iconName = (tipIdx == 4) and "walk" or "activity"
+    primaryLbl = en and "Done" or "Listo"
+    primaryEv = "posture-ack"
+    showSnooze = true
   elseif mode == "pomo-break" then
     title = en and "Focus Done" or "¡Foco listo!"
     sub = en and "Short break time" or "Descanso corto"
@@ -189,26 +211,28 @@ function render()
   end
 
   local wave = pulseActive and (0.5 - 0.5 * math.cos(pulseT * 3.1)) or 0.35
-  local accentBase = isGoal and "#4ade80" or (isPomo and "#a78bfa" or "#38bdf8")
-  local accentPeak = isGoal and "#bbf7d0" or (isPomo and "#ede9fe" or "#e0f2fe")
+  local accentBase = isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#38bdf8"))
+  local accentPeak = isGoal and "#bbf7d0" or (isPosture and "#ccfbf1" or (isPomo and "#ede9fe" or "#e0f2fe"))
   local accent = blendHex(accentBase, accentPeak, wave * 0.65)
-  local ringBg = blendHex(isGoal and "#0c2216" or (isPomo and "#18102e" or "#061524"), isGoal and "#154026" or (isPomo and "#2e1b5c" or "#0d3559"), wave)
-  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or (isPomo and "#1f1240" or "#08223a"), wave * 0.85)
-  local outerBdr = (isGoal and "#22c55e" or (isPomo and "#8b5cf6" or "#38bdf8")) .. hexByte(48 + wave * 125)
-  local innerBdr = (isGoal and "#4ade80" or (isPomo and "#a78bfa" or "#28b6f6")) .. hexByte(80 + wave * 145)
-  local shellBdr = (isGoal and "#22c55e" or (isPomo and "#7c5cff" or "#28b6f6")) .. hexByte(60 + wave * 60)
-  local primaryFill = isGoal and "#143522" or (isPomo and "#28194f" or "#0c2848")
+  local ringBg = blendHex(isGoal and "#0c2216" or (isPosture and "#0a2422" or (isPomo and "#18102e" or "#061524")), isGoal and "#154026" or (isPosture and "#114440" or (isPomo and "#2e1b5c" or "#0d3559")), wave)
+  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or (isPosture and "#0c3330" or (isPomo and "#1f1240" or "#08223a")), wave * 0.85)
+  local outerBdr = (isGoal and "#22c55e" or (isPosture and "#14b8a6" or (isPomo and "#8b5cf6" or "#38bdf8"))) .. hexByte(48 + wave * 125)
+  local innerBdr = (isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#28b6f6"))) .. hexByte(80 + wave * 145)
+  local shellBdr = (isGoal and "#22c55e" or (isPosture and "#0d9488" or (isPomo and "#7c5cff" or "#28b6f6"))) .. hexByte(60 + wave * 60)
+  local primaryFill = isGoal and "#143522" or (isPosture and "#0e3330" or (isPomo and "#28194f" or "#0c2848"))
   local dropletSize = (wave > 0.68) and 12 or 11
 
   local buttons = {}
   if showSnooze then
+    local snzLbl = isPosture and (en and "Later" or "Luego") or (isPomo and (en and "Skip" or "Omitir") or (en and "Snooze" or "Posponer"))
+    local snzEv = isPosture and "posture-snooze" or (isPomo and "water-alert-dismiss" or "water-alert-snooze")
     table.insert(buttons, pillBtn(
       "na-snooze",
-      isPomo and (en and "Skip" or "Omitir") or (en and "Snooze" or "Posponer"),
+      snzLbl,
       "#1c1f28",
       "#e2e8f0",
       "#ffffff14",
-      function() triggerExit(isPomo and "water-alert-dismiss" or "water-alert-snooze") end
+      function() triggerExit(snzEv) end
     ))
   end
   table.insert(buttons, pillBtn(
@@ -255,6 +279,7 @@ noctalia.state.watch("water_alert_visible", function(v)
   else pulseActive = false; layer.setNeedsFrameTick(false) end
 end)
 noctalia.state.watch("water_alert_mode", function() startEnterAnim(); render() end)
+noctalia.state.watch("posture_tip_idx", function() render() end)
 noctalia.state.watch("water_sip_calc", function() render() end)
 noctalia.state.watch("water_ml", function() render() end)
 noctalia.state.watch("cfg_lang", function() render() end)

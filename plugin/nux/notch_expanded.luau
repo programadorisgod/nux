@@ -858,7 +858,24 @@ local function renderFocus(w, bodyH)
         ui.row({ gap = 4, align = "center" }, segNodes),
         ui.row({ gap = 4, align = "center" }, lblNodes),
       }),
-      ui.label({ text = roundTxt, fontSize = 8, color = "#94a3b8" }),
+      ui.row({ width = rightW, justify = "space_between", align = "center" }, {
+        ui.label({ text = roundTxt, fontSize = 8, color = "#94a3b8" }),
+        (function()
+          local pOn = noctalia.state.get("cfg_posture_enabled") ~= false
+          local pInt = tonumber(noctalia.state.get("cfg_posture_interval")) or 30
+          return miniPill("pm-posture", tostring(pInt) .. "m", pOn, function() sendService("posture-toggle", "") end, {
+            h = 16,
+            padH = 5,
+            fontSize = 7,
+            glyph = "activity",
+            glyphSize = 8,
+            fill = pOn and "#0a2422" or "#161922",
+            border = pOn and "#2dd4bf66" or "#ffffff14",
+            color = pOn and "#2dd4bf" or "#64748b",
+            tooltip = pOn and L("Postura activa (clic para pausar)", "Posture on (click to pause)") or L("Postura pausada (clic para activar)", "Posture off (click to enable)"),
+          })
+        end)(),
+      }),
     }),
   })
 end
@@ -1677,6 +1694,8 @@ noctalia.state.watch("pomo_remaining", function() if activeTab == "focus" then r
 noctalia.state.watch("pomo_mode", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("pomo_step", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("pomo_running", function() if activeTab == "focus" then render() end end)
+noctalia.state.watch("cfg_posture_enabled", function() if activeTab == "focus" then render() end end)
+noctalia.state.watch("cfg_posture_interval", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("todos_json", function() if activeTab == "todo" or activeTab == "calendar" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)

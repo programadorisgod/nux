@@ -121,6 +121,30 @@ max = 45
 step = 5
 
 [[setting]]
+key = "posture_reminders_enabled"
+type = "bool"
+label_key = "settings.posture_reminders_enabled.label"
+description_key = "settings.posture_reminders_enabled.description"
+default = true
+
+[[setting]]
+key = "posture_interval_min"
+type = "int"
+label_key = "settings.posture_interval_min.label"
+description_key = "settings.posture_interval_min.description"
+default = 30
+min = 5
+max = 90
+step = 5
+
+[[setting]]
+key = "posture_only_during_focus"
+type = "bool"
+label_key = "settings.posture_only_during_focus.label"
+description_key = "settings.posture_only_during_focus.description"
+default = false
+
+[[setting]]
 key = "latitude"
 type = "string"
 label_key = "settings.latitude.label"
