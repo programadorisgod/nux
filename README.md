@@ -2,7 +2,7 @@
 
 Suite ultraligera inspirada en [Nusa](https://nusalabs.app/) construida nativamente para **Linux / Wayland (Hyprland + Noctalia Shell v5.8.0)**:
 
-- **Notch vivo (`programadorisgod/nux`)**: plugin nativo Luau (`plugin_api = 43`) con doble `[[layer]]` inmutable (`notch_pill` + `notch_expanded` de `644×238`), motion a 60 FPS (`0% CPU` en reposo) y 9 pestañas con datos reales.
+- **Notch vivo (`programadorisgod/nux`)**: plugin nativo Luau (`plugin_api = 43`) con triple `[[layer]]` inmutable (`notch_pill`, `notch_alert` de `300×46 px` y `notch_expanded` de `423×168 px` a `ui_scale = 1.20`), animaciones fluidas (`0% CPU` en reposo) y 9 pestañas con datos reales.
 - **Portapapeles en Rust (`nux-clip`)**: daemon SQLite WAL con deduplicación SHA-256, pinning, blobs de imagen y búsqueda difusa (`nucleo-matcher`) con **`~3.5–5.3 MB RSS`**.
 - **Router IA local-primero (`nux-ai-router`)**: **Cactus Compute `Needle 3`** (~34 MB, `~205 tok/s` en Haswell AVX2) con escalado opcional a **Gemini BYOK** cifrado en Secret Service.
 
@@ -10,27 +10,58 @@ Suite ultraligera inspirada en [Nusa](https://nusalabs.app/) construida nativame
 
 ---
 
+## Características
+
+- **Media & Letras**: control MPRIS, volumen con mute, letras sincronizadas (LRCLIB) y acceso rápido al progreso diario de agua.
+- **Calendario & Google Calendar**: vista mensual integrada con eventos locales (tareas con fecha) y sincronización opcional de URL `.ics` privada.
+- **Pomodoro por rondas**: ciclo de 4 sesiones (`1 • 2 • 3 • 4 Long`) con línea de tiempo interactiva, transiciones automáticas, alertas violetas inline y botón de activación rápida de postura (`30m`).
+- **Recordatorio de agua**: plan automático calculado a partir de tamaño del termo, meta diaria y horario; anillo de progreso animado y alertas inline de beber/rellenar.
+- **Recordatorio de postura**: monitoreo ergonómico durante toda la jornada (`30 min` por defecto, configurable de `5` a `90 min` o solo durante foco) con 4 consejos rotativos —incluyendo ponerse de pie y estirar 30 seg—, alerta teal persistente hasta pulsar **Listo** o **Luego** (`+5 min`) y aplazamiento automático en pantalla completa o cuando ya hay otra alerta visible.
+- **To-do diario**: lista rápida de pendientes y completadas con fecha de vencimiento.
+- **Widgets de sistema**: métricas en tiempo real de CPU, temperatura, RAM, disco y red junto con el estado del termo y recordatorios.
+- **Shelf & Clipboard**: bandeja de archivos temporales junto al historial difuso de `nux-clip`.
+- **Ask, Translate & Smart OCR**: consultas rápidas, traducción, cálculo/conversión de divisas y OCR desacoplado (`grim` + `slurp` + `tesseract`).
+- **Idioma y personalización**: selector **ES / EN**, tamaños `S / M / L`, efecto glass, mascota y comprobador de dependencias multi-distro.
+
+---
+
 ## Capturas en `DP-1` (`1600×900`)
 
-### Barra superior con pill inmutable de Nux
+### Barra superior con pill de Nux
 
 ![Barra superior con pill Nux](docs/screenshots/bar_dp1.png)
 
-### Las 9 pestañas (`644×238` inmutable)
+### Pestañas principales (`423×168 px` a `ui_scale = 1.20`)
 
 | Media & Letras (MPRIS + LRCLIB) | Calendario mensual + Google Calendar `.ics` |
 | :---: | :---: |
 | ![Media y letras](docs/screenshots/notch_media.png) | ![Calendario mensual](docs/screenshots/notch_calendar.png) |
-| **Reloj / Pomodoro** (historial real 7 d) | **Agua & Termo** (ETA, countdown y alertas) |
+| **Pomodoro por rondas + toggle de postura (`30m`)** | **Agua & Termo** (plan automático y anillo animado) |
 | ![Pomodoro](docs/screenshots/notch_focus.png) | ![Agua y termo](docs/screenshots/notch_water.png) |
-| **Todo** (`Pend. / Hechas`, `due_date`) | **Widgets** (`SYSTEM`: CPU/RAM/Disco/Red + `WATER`) |
-| ![Todo](docs/screenshots/notch_todo.png) | ![Widgets](docs/screenshots/notch_widgets.png) |
-| **Shelf & Clip** (Rust `nux-clip` fuzzy) | **Ask, Translate & Smart OCR** (`Needle 3 → Gemini`) |
-| ![Shelf y Clip](docs/screenshots/notch_shelf.png) | ![Ask y Translate](docs/screenshots/notch_ask.png) |
+| **Ajustes de Agua** (termo, meta, horario y cálculo) | **To-do** (`Pend. / Hechas`) |
+| ![Ajustes de Agua](docs/screenshots/notch_water_settings.png) | ![Todo](docs/screenshots/notch_todo.png) |
+| **Widgets** (`SYS`: CPU/RAM/Disco/Red + `WATER`) | **Shelf & Clip** (Rust `nux-clip` fuzzy) |
+| ![Widgets](docs/screenshots/notch_widgets.png) | ![Shelf y Clip](docs/screenshots/notch_shelf.png) |
+| **Ask, Translate & Smart OCR** (`Needle 3 → Gemini`) | |
+| ![Ask y Translate](docs/screenshots/notch_ask.png) | |
 
-| Ajustes (`Agua · GCal · API Key · Notch`, cifrado en Secret Service) |
-| :---: |
-| ![Ajustes](docs/screenshots/notch_settings.png) |
+### Sub-pestañas de Ajustes
+
+| Agua | Google Calendar (`.ics`) |
+| :---: | :---: |
+| ![Ajustes Agua](docs/screenshots/notch_settings.png) | ![Ajustes GCal](docs/screenshots/notch_settings_gcal.png) |
+| **API Key** (Secret Service) | **Notch** (tamaño, idioma, glass, mascota, deps) |
+| ![Ajustes API Key](docs/screenshots/notch_settings_key.png) | ![Ajustes Notch](docs/screenshots/notch_settings_notch.png) |
+
+### Alertas inline (`300×46 px`)
+
+| Agua — Hora de beber | Agua — Hora de rellenar |
+| :---: | :---: |
+| ![Alerta beber agua](docs/screenshots/alert_drink.png) | ![Alerta rellenar termo](docs/screenshots/alert_refill.png) |
+| **Pomodoro — Descanso corto** | **Pomodoro — Descanso largo** |
+| ![Alerta descanso corto](docs/screenshots/alert_pomo_break.png) | ![Alerta descanso largo](docs/screenshots/alert_pomo_long.png) |
+| **Postura — Postura recta / Relaja hombros** | **Postura — Ponte de pie / Estira 30 seg** |
+| ![Alerta postura 1](docs/screenshots/alert_posture_1.png) | ![Alerta postura 4](docs/screenshots/alert_posture_4.png) |
 
 ---
 
@@ -39,7 +70,8 @@ Suite ultraligera inspirada en [Nusa](https://nusalabs.app/) construida nativame
 ```mermaid
 flowchart LR
   Pill["notch_pill ([[layer]] inmutable)"]
-  Exp["notch_expanded (644×238, 9 tabs)"]
+  Alert["notch_alert ([[layer]] inline)"]
+  Exp["notch_expanded (9 tabs)"]
   Svc["nux-service (service.luau)"]
   Clip["nux-clipd (Rust + SQLite WAL)"]
   AI["nux-ai-router (Rust)"]
@@ -49,6 +81,7 @@ flowchart LR
   GCal["Google Calendar .ics (privado)"]
 
   Pill -- "hover / clic" --> Svc
+  Svc --> Alert
   Svc --> Exp
   Svc --> Clip
   Svc --> AI
@@ -68,7 +101,7 @@ nux/
 │   └── nux-ai-router/      # Router híbrido Needle 3 → Gemini BYOK (Rust)
 ├── plugin/nux/             # Plugin nativo Noctalia (Luau, API 43)
 ├── extras/hypr-nux.lua     # Atajos y layer_rule opcionales para Hyprland Lua
-├── scripts/                # backup.sh y restore.sh con SHA-256
+├── scripts/                # backup.sh, restore.sh, nux-deps.sh, nux-ocr.sh
 ├── docs/screenshots/       # Capturas limpias recortadas de DP-1
 └── install.sh              # Instalador idempotente por fases
 ```
