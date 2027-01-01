@@ -2,9 +2,11 @@
 -- Nux v3 ([[layer]] inmutable, opacidad 1.0 inicial, motion ease-out cubic).
 -- Todas las pestañas con datos reales y persistencia vía service.luau (ui-prefs.json).
 
-local activeTab = tostring(noctalia.state.get("notch_tab") or "media")
+local rawInitTab = tostring(noctalia.state.get("notch_tab") or "media")
+local activeTab = (rawInitTab == "water-settings") and "water" or rawInitTab
 local pinned = noctalia.state.get("notch_pinned") == true
 local settingsSub = "water" -- water | gcal | key | notch
+local waterSub = (rawInitTab == "water-settings") and "settings" or "main" -- main | settings
 local askMode = "ask" -- ask | translate
 local todoFilter = "pending" -- pending | done
 
@@ -701,36 +703,238 @@ end
 
 local function renderWater(w)
   local innerW = w - 24
-  local sip = tonumber(noctalia.state.get("cfg_water_sip")) or 250
-  local ratio = math.max(0, math.min(1, waterMl / math.max(1, waterGoal)))
-  local pct = math.floor(ratio * 100)
-  local bRatio = math.max(0, math.min(1, bottleRem / bottleMax))
-  local litDots = math.floor(ratio * 8 + 0.5)
-  local dots = {}
-  for i = 1, 8 do table.insert(dots, ui.box({ width = 22, height = 7, radius = 3, fill = i <= litDots and "#28b6f6" or "#222c3c" })) end
-  local refillTxt = sipsLeft == 0 and "Termo vacío · ¡rellena!" or string.format("Termo %d/%d · %d toma%s · ETA %s", bottleRem, bottleMax, sipsLeft, sipsLeft == 1 and "" or "s", refillEta)
+  local en = tostring(noctalia.state.get("cfg_lang") or "es") == "en"
+  local goalMl = math.max(500, tonumber(noctalia.state.get("water_goal")) or 1500)
+  local bMax = math.max(250, tonumber(noctalia.state.get("water_bottle_max")) or 500)
+  local sip = math.max(10, tonumber(noctalia.state.get("water_sip_calc")) or 42)
+  local reminders = math.max(1, tonumber(noctalia.state.get("water_reminders_day")) or 36)
+  local sipsPerBottle = math.max(1, tonumber(noctalia.state.get("water_sips_per_bottle")) or 12)
+  local refillsPlan = tonumber(noctalia.state.get("water_refills_plan")) or 2
+  local startH = tonumber(noctalia.state.get("cfg_water_start_h")) or 8
+  local endH = tonumber(noctalia.state.get("cfg_water_end_h")) or 17
+  local nextHm = tostring(noctalia.state.get("water_next_hm") or "--:--")
 
-  return ui.row({ width = innerW, height = 126, paddingH = 16, gap = 22, align = "center", justify = "center" }, {
-    ui.column({ gap = 7, width = innerW - 148 }, {
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.row({ gap = 5, align = "center" }, {
-          ui.label({ text = fmtLiters(waterMl), fontSize = 24, fontWeight = "bold", color = "#f8fafc" }),
-          ui.label({ text = string.format("/ %.1f L", waterGoal / 1000), fontSize = 11, color = "#94a3b8" }),
+  local function circleStep(key, txt, onClickFn)
+    return ui.row({
+      key = key,
+      width = 20,
+      height = 20,
+      radius = 10,
+      fill = "#1e2430",
+      border = "#ffffff18",
+      borderWidth = 1,
+      align = "center",
+      justify = "center",
+      onClick = onClickFn,
+    }, {
+      ui.label({ text = txt, fontSize = 11, fontWeight = "bold", color = "#e2e8f0" }),
+    })
+  end
+
+  if waterSub == "settings" then
+    local goals = { 1500, 2000, 2500, 3000 }
+    local goalBtns = {}
+    for _, g in goals do
+      local active = goalMl == g
+      table.insert(goalBtns, ui.row({
+        key = "wset-g-" .. tostring(g),
+        height = 22,
+        paddingH = 9,
+        radius = 11,
+        fill = active and "#1d8cf8" or "#161a24",
+        border = active and "#38bdf8" or "#ffffff14",
+        borderWidth = 1,
+        align = "center",
+        justify = "center",
+        onClick = function() setPref("water_goal_ml", g) end,
+      }, {
+        ui.label({ text = string.format("%.1f L", g / 1000), fontSize = 10, fontWeight = active and "bold" or "normal", color = active and "#f8fafc" or "#cbd5e1" }),
+      }))
+    end
+
+    local eachTxt = en
+      and string.format("%d ml each · %d/bottle", sip, sipsPerBottle)
+      or string.format("%d ml c/u · %d/termo", sip, sipsPerBottle)
+
+    return ui.column({ key = "wset-root", width = innerW, height = 126, gap = 6, justify = "space_between" }, {
+      ui.row({ key = "wset-hdr", height = 22, justify = "space_between", align = "center" }, {
+        ui.row({ gap = 6, align = "center", onClick = function() waterSub = "main"; render() end }, {
+          ui.row({ width = 20, height = 20, radius = 10, fill = "#1e2430", align = "center", justify = "center" }, {
+            ui.glyph({ name = "chevron-left", size = 11, color = "#e2e8f0" }),
+          }),
+          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 12, fontWeight = "bold", color = "#f8fafc" }),
         }),
-        ui.label({ text = waterAuto and string.format("Próx: %dm %02ds", math.floor(nextInSec / 60), nextInSec % 60) or "Auto OFF", fontSize = 10, color = waterAuto and "#38bdf8" or "#64748b" }),
+        ui.row({ gap = 5, align = "center" }, {
+          ui.row({ height = 19, paddingH = 8, radius = 9, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-drink", "") end }, {
+            ui.label({ text = en and "Test drink" or "Probar beber", fontSize = 9, color = "#94a3b8" }),
+          }),
+          ui.row({ height = 19, paddingH = 8, radius = 9, fill = "#181c24", border = "#ffffff14", borderWidth = 1, align = "center", onClick = function() sendService("water-alert-test-refill", "") end }, {
+            ui.label({ text = en and "Test refill" or "Probar rellenar", fontSize = 9, color = "#94a3b8" }),
+          }),
+        }),
       }),
-      ui.label({ text = refillTxt, fontSize = 10, color = sipsLeft == 0 and "#fbbf24" or "#94a3b8" }),
-      ui.row({ gap = 4, justify = "space_between" }, dots),
-      ui.row({ gap = 6, align = "center" }, {
-        ui.button({ text = "Beber +" .. sip, variant = "primary", onClick = function() sendService("water-add", sip) end }),
-        ui.button({ text = "Rellenar", glyph = "droplet-plus", glyphSize = 11, variant = "ghost", onClick = function() sendService("water-refill", "") end }),
-        ui.button({ glyph = waterAuto and "bell" or "bell-off", glyphSize = 12, variant = "ghost", tooltip = waterAuto and "Pausar avisos" or "Activar avisos", onClick = function() sendService("water-toggle-auto", "") end }),
-        ui.button({ glyph = "arrow-back-up", glyphSize = 12, variant = "ghost", tooltip = "Deshacer", onClick = function() sendService("water-undo", "") end }),
+      ui.row({ key = "wset-body", gap = 12, align = "center", justify = "space_between" }, {
+        ui.column({ key = "wset-left", gap = 7, width = innerW - 138 }, {
+          ui.row({ key = "wset-bottle", gap = 6, align = "center" }, {
+            ui.label({ text = en and "Bottle" or "Termo", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
+            circleStep("wb-minus", "−", function() sendService("water-step-bottle", "-100") end),
+            ui.label({ text = tostring(bMax) .. " ml", fontSize = 11, fontWeight = "bold", color = "#f8fafc", width = 48 }),
+            circleStep("wb-plus", "+", function() sendService("water-step-bottle", "100") end),
+            ui.label({ text = eachTxt, fontSize = 9, color = "#94a3b8" }),
+          }),
+          ui.row({ key = "wset-goal", gap = 6, align = "center" }, {
+            ui.label({ text = en and "Goal" or "Meta", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
+            ui.row({ gap = 5, align = "center" }, goalBtns),
+          }),
+          ui.row({ key = "wset-hours", gap = 6, align = "center" }, {
+            ui.label({ text = en and "Hours" or "Horario", fontSize = 10, fontWeight = "bold", color = "#cbd5e1", width = 46 }),
+            circleStep("ws-minus", "−", function() sendService("water-step-hour", "start|-1") end),
+            ui.label({ text = string.format("%02d:00", startH), fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+            circleStep("ws-plus", "+", function() sendService("water-step-hour", "start|1") end),
+            ui.label({ text = en and "to" or "a", fontSize = 9, color = "#64748b" }),
+            circleStep("we-minus", "−", function() sendService("water-step-hour", "end|-1") end),
+            ui.label({ text = string.format("%02d:00", endH), fontSize = 11, fontWeight = "bold", color = "#f8fafc" }),
+            circleStep("we-plus", "+", function() sendService("water-step-hour", "end|1") end),
+          }),
+        }),
+        ui.column({ key = "wset-summary", width = 124, gap = 5, align = "center" }, {
+          ui.column({ width = 124, paddingV = 6, paddingH = 8, radius = 12, fill = "#0c1726", border = "#28b6f633", borderWidth = 1, align = "center", gap = 2 }, {
+            ui.label({ text = tostring(reminders), fontSize = 16, fontWeight = "bold", color = "#38bdf8" }),
+            ui.label({ text = en and "reminders" or "recordatorios", fontSize = 8, color = "#94a3b8" }),
+            ui.box({ width = 84, height = 1, fill = "#ffffff18" }),
+            ui.row({ gap = 4, align = "center" }, {
+              ui.label({ text = tostring(refillsPlan), fontSize = 12, fontWeight = "bold", color = "#38bdf8" }),
+              ui.label({ text = en and (refillsPlan == 1 and "refill" or "refills") or (refillsPlan == 1 and "recarga" or "recargas"), fontSize = 9, color = "#94a3b8" }),
+            }),
+          }),
+          ui.row({
+            key = "wset-reset",
+            width = 124,
+            height = 24,
+            radius = 12,
+            fill = "#1a1c24",
+            border = "#ffffff14",
+            borderWidth = 1,
+            gap = 5,
+            align = "center",
+            justify = "center",
+            onClick = function() sendService("water-reset", "") end,
+          }, {
+            ui.glyph({ name = "trash", size = 10, color = "#cbd5e1" }),
+            ui.label({ text = "Reset", fontSize = 10, color = "#e2e8f0" }),
+          }),
+        }),
+      }),
+    })
+  end
+
+  local ratio = math.max(0, math.min(1, waterMl / goalMl))
+  local pct = math.floor(ratio * 100 + 0.5)
+  local statusLine = en
+    and string.format("Today · %d%% · Next %s", pct, nextHm)
+    or string.format("Hoy · %d%% · Próx %s", pct, nextHm)
+
+  return ui.row({ key = "wmain-root", width = innerW, height = 126, paddingH = 12, gap = 14, align = "center", justify = "space_between" }, {
+    ui.column({ key = "wmain-left", gap = 7, width = innerW - 156 }, {
+      ui.row({ gap = 5, align = "center" }, {
+        ui.label({ text = en and "Water" or "Agua", fontSize = 13, fontWeight = "bold", color = "#f8fafc" }),
+        ui.label({ text = en and "Reminder" or "Recordatorio", fontSize = 13, fontWeight = "bold", color = "#38bdf8" }),
+      }),
+      ui.row({ justify = "space_between", align = "center" }, {
+        ui.row({ gap = 4, align = "center" }, {
+          ui.label({ text = fmtLiters(waterMl), fontSize = 26, fontWeight = "bold", color = "#f8fafc" }),
+          ui.label({ text = string.format("/ %.1f L", goalMl / 1000), fontSize = 12, color = "#94a3b8" }),
+        }),
+        -- Toggle pill con campana (estilo Nusa)
+        ui.row({
+          key = "wmain-toggle",
+          width = 48,
+          height = 24,
+          radius = 12,
+          fill = waterAuto and "#1d8cf8" or "#262b38",
+          paddingH = 3,
+          align = "center",
+          justify = waterAuto and "end" or "start",
+          tooltip = waterAuto and (en and "Disable reminders" or "Pausar avisos") or (en and "Enable reminders" or "Activar avisos"),
+          onClick = function() sendService("water-toggle-auto", "") end,
+        }, {
+          ui.row({ width = 18, height = 18, radius = 9, fill = "#f8fafc", align = "center", justify = "center" }, {
+            ui.glyph({ name = waterAuto and "bell" or "bell-off", size = 10, color = waterAuto and "#1d8cf8" or "#475569" }),
+          }),
+        }),
+      }),
+      ui.label({ text = statusLine, fontSize = 10, color = "#94a3b8" }),
+      ui.progress({ progress = math.max(0.02, ratio), height = 4, radius = 2, fill = "#38bdf8", track = "#1e293b" }),
+      ui.row({ gap = 8, align = "center" }, {
+        ui.row({
+          key = "wmain-drink",
+          height = 28,
+          paddingH = 14,
+          radius = 14,
+          gap = 6,
+          fill = "#0c2848",
+          border = "#28b6f666",
+          borderWidth = 1,
+          align = "center",
+          justify = "center",
+          onClick = function() sendService("water-add", sip) end,
+        }, {
+          ui.glyph({ name = "droplet", size = 12, color = "#38bdf8" }),
+          ui.label({ text = en and "Drink" or "Beber", fontSize = 11, fontWeight = "bold", color = "#e0f2fe" }),
+        }),
+        ui.row({
+          key = "wmain-settings",
+          height = 28,
+          paddingH = 14,
+          radius = 14,
+          gap = 6,
+          fill = "#181c24",
+          border = "#ffffff18",
+          borderWidth = 1,
+          align = "center",
+          justify = "center",
+          onClick = function() waterSub = "settings"; render() end,
+        }, {
+          ui.glyph({ name = "settings", size = 12, color = "#cbd5e1" }),
+          ui.label({ text = en and "Settings" or "Ajustes", fontSize = 11, color = "#e2e8f0" }),
+        }),
+        sipsLeft == 0 and ui.row({
+          key = "wmain-refill-chip",
+          height = 28,
+          paddingH = 12,
+          radius = 14,
+          gap = 4,
+          fill = "#2d200a",
+          border = "#f59e0b88",
+          borderWidth = 1,
+          align = "center",
+          justify = "center",
+          onClick = function() sendService("water-refill", "") end,
+        }, {
+          ui.glyph({ name = "droplet-plus", size = 11, color = "#fbbf24" }),
+          ui.label({ text = en and "Refill" or "Rellenar", fontSize = 10, fontWeight = "bold", color = "#fbbf24" }),
+        }) or ui.box({ width = 1, height = 1 }),
       }),
     }),
-    ui.column({ width = 88, height = 88, radius = 44, fill = "#0c1826", border = sipsLeft == 0 and "#f59e0b" or (pct >= 100 and "#00e5ff" or "#28b6f6"), borderWidth = 4, align = "center", justify = "center", gap = 1 }, {
-      ui.label({ text = pct .. "%", fontSize = 18, fontWeight = "bold", color = "#e2f1ff" }),
-      ui.label({ text = math.floor(bRatio * 100) .. "% termo", fontSize = 9, color = sipsLeft == 0 and "#fbbf24" or "#7dd3fc" }),
+    ui.box({ width = 1, height = 88, fill = "#ffffff14" }),
+    ui.column({ key = "wmain-right", width = 116, align = "center", justify = "center" }, {
+      ui.column({
+        width = 88,
+        height = 88,
+        radius = 44,
+        fill = "#07101c",
+        border = pct >= 100 and "#4ade80" or (sipsLeft == 0 and "#f59e0b" or "#1e3a5f"),
+        borderWidth = 5,
+        align = "center",
+        justify = "center",
+        gap = 1,
+      }, {
+        ui.label({ text = tostring(pct), fontSize = 24, fontWeight = "bold", color = "#f8fafc" }),
+        ui.row({ gap = 2, align = "center" }, {
+          ui.glyph({ name = "droplet", size = 9, color = "#38bdf8" }),
+          ui.label({ text = "%", fontSize = 9, color = "#94a3b8" }),
+        }),
+      }),
     }),
   })
 end
@@ -1187,14 +1391,18 @@ local function renderSettings()
     local sz = tostring(noctalia.state.get("cfg_notch_size") or "medium")
     local glass = noctalia.state.get("cfg_notch_glass") == true
     local mascot = noctalia.state.get("cfg_mascot") == true
+    local lang = tostring(noctalia.state.get("cfg_lang") or "es")
     local depsSt = tostring(noctalia.state.get("deps_status") or "")
     return ui.column({ key = "cfg-body-notch", gap = 6, flexGrow = 1 }, {
       switcher,
       ui.row({ key = "cfg-n-size", gap = 6, align = "center" }, {
-        ui.label({ text = "Tamaño:", fontSize = 11, color = "#94a3b8" }),
+        ui.label({ text = lang == "en" and "Size:" or "Tamaño:", fontSize = 11, color = "#94a3b8" }),
         ui.button({ text = "S", controlSize = "sm", variant = sz == "small" and "primary" or "ghost", onClick = function() setPref("notch_size", "small") end }),
         ui.button({ text = "M", controlSize = "sm", variant = sz == "medium" and "primary" or "ghost", onClick = function() setPref("notch_size", "medium") end }),
         ui.button({ text = "L", controlSize = "sm", variant = sz == "large" and "primary" or "ghost", onClick = function() setPref("notch_size", "large") end }),
+        ui.label({ text = lang == "en" and "Lang:" or "Idioma:", fontSize = 11, color = "#94a3b8" }),
+        ui.button({ text = "ES", controlSize = "sm", variant = lang == "es" and "primary" or "ghost", onClick = function() setPref("ui_lang", "es") end }),
+        ui.button({ text = "EN", controlSize = "sm", variant = lang == "en" and "primary" or "ghost", onClick = function() setPref("ui_lang", "en") end }),
       }),
       ui.row({ key = "cfg-n-opts", gap = 5, align = "center" }, {
         ui.button({ text = glass and "Glass: ON" or "Glass: OFF", controlSize = "sm", variant = glass and "primary" or "ghost", onClick = function() setPref("notch_glass", glass and "false" or "true") end }),
@@ -1282,6 +1490,13 @@ noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" t
 noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_configured", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
 noctalia.state.watch("cfg_gcal_enabled", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
+noctalia.state.watch("cfg_lang", function() render() end)
+noctalia.state.watch("water_sip_calc", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
+noctalia.state.watch("water_reminders_day", function() if activeTab == "water" then render() end end)
+noctalia.state.watch("water_refills_plan", function() if activeTab == "water" then render() end end)
+noctalia.state.watch("water_next_hm", function() if activeTab == "water" then render() end end)
+noctalia.state.watch("cfg_water_start_h", function() if activeTab == "water" then render() end end)
+noctalia.state.watch("cfg_water_end_h", function() if activeTab == "water" then render() end end)
 noctalia.state.watch("deps_status", function() if activeTab == "settings" then render() end end)
 noctalia.state.watch("sys_json", function() if activeTab == "widgets" then render() end end)
 noctalia.state.watch("shelf_json", function() if activeTab == "shelf" then render() end end)
@@ -1312,7 +1527,14 @@ noctalia.state.watch("notch_cmd_seq", function()
   elseif cmd == "clip-refresh" then refreshClip(clipQuery)
   elseif cmd == "pin" then pinned = noctalia.state.get("notch_pinned") == true; render()
   elseif cmd:sub(1, 4) == "tab:" then
-    activeTab = cmd:sub(5)
+    local tgt = cmd:sub(5)
+    if tgt == "water-settings" then
+      activeTab = "water"; waterSub = "settings"
+    elseif tgt == "water" then
+      activeTab = "water"; waterSub = "main"
+    else
+      activeTab = tgt
+    end
     pinned = noctalia.state.get("notch_pinned") == true
     triggerTabAnim()
     if activeTab == "shelf" then refreshClip(clipQuery)

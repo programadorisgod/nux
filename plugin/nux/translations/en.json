@@ -50,6 +50,10 @@
   "settings.enable_mirage_experimental.description": "Optional local image description alongside Smart OCR.",
   "settings.notch_expand_on_hover.label": "Expand notch on hover",
   "settings.notch_expand_on_hover.description": "Automatically expand the top-center Nusa notch when hovering over it.",
+  "settings.water_auto_sip.label": "Auto-calculate sip size",
+  "settings.water_auto_sip.description": "Splits your daily goal evenly across reminders like Nusa.",
+  "settings.ui_lang.label": "Nux language (es/en)",
+  "settings.ui_lang.description": "UI and hydration alert language: es or en.",
   "settings.notch_collapse_delay_ms.label": "Hover collapse delay (ms)",
   "settings.notch_collapse_delay_ms.description": "Grace delay before collapsing the notch after the pointer leaves."
 }

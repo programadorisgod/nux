@@ -75,6 +75,14 @@ local function prefVal(key, fallback)
   return fallback
 end
 
+local stateCache = {}
+local function setStateIfChanged(k, v)
+  if stateCache[k] ~= v then
+    stateCache[k] = v
+    noctalia.state.set(k, v)
+  end
+end
+
 local function publishPrefs()
   noctalia.state.set("cfg_gcal_enabled", prefVal("enable_google_calendar", false) == true)
   noctalia.state.set("cfg_prayer_enabled", prefVal("enable_prayer_times", false) == true)
@@ -98,14 +106,16 @@ local function publishPrefs()
   noctalia.state.set("cfg_long_min", tonumber(prefVal("long_break_minutes", 15)) or 15)
   noctalia.state.set("cfg_lat", tonumber(prefVal("latitude", 4.7110)) or 4.7110)
   noctalia.state.set("cfg_lon", tonumber(prefVal("longitude", -74.0721)) or -74.0721)
-  -- Agua y Termo
-  noctalia.state.set("cfg_water_goal", tonumber(prefVal("water_goal_ml", 2000)) or 2000)
-  noctalia.state.set("cfg_water_bottle", tonumber(prefVal("water_bottle_ml", 750)) or 750)
-  noctalia.state.set("cfg_water_sip", tonumber(prefVal("water_sip_ml", 250)) or 250)
-  noctalia.state.set("cfg_water_interval", tonumber(prefVal("water_interval_min", 25)) or 25)
+  -- Agua y Termo (defaults estilo Nusa: 1.5L, 500ml, 08:00–17:00, 15 min)
+  noctalia.state.set("cfg_lang", tostring(prefVal("ui_lang", "es")))
+  noctalia.state.set("cfg_water_goal", tonumber(prefVal("water_goal_ml", 1500)) or 1500)
+  noctalia.state.set("cfg_water_bottle", tonumber(prefVal("water_bottle_ml", 500)) or 500)
+  noctalia.state.set("cfg_water_auto_sip", prefVal("water_auto_sip", true) ~= false)
+  noctalia.state.set("cfg_water_sip", tonumber(prefVal("water_sip_ml", 42)) or 42)
+  noctalia.state.set("cfg_water_interval", tonumber(prefVal("water_interval_min", 15)) or 15)
   noctalia.state.set("cfg_water_auto", prefVal("water_reminders_enabled", true) ~= false)
   noctalia.state.set("cfg_water_start_h", tonumber(prefVal("water_active_start", 8)) or 8)
-  noctalia.state.set("cfg_water_end_h", tonumber(prefVal("water_active_end", 22)) or 22)
+  noctalia.state.set("cfg_water_end_h", tonumber(prefVal("water_active_end", 17)) or 17)
 end
 
 local function setPref(key, rawVal)
@@ -117,12 +127,63 @@ local function setPref(key, rawVal)
   publishPrefs()
 end
 
--- ── Motor Automático de Agua y Termo ─────────────────────────────────────────
-local function bottleSize() return math.max(200, tonumber(prefVal("water_bottle_ml", 750)) or 750) end
-local function sipSize() return math.max(50, tonumber(prefVal("water_sip_ml", 250)) or 250) end
-local function waterGoal() return math.max(500, tonumber(prefVal("water_goal_ml", 2000)) or 2000) end
-local function waterIntervalSec() return math.max(5, tonumber(prefVal("water_interval_min", 25)) or 25) * 60 end
+-- ── Motor Automático de Agua y Termo (paridad matemática exacta con Nusa) ────
+local function calcWaterPlan(goalMl, bottleMl, startH, endH, intervalMin)
+  local activeH = math.max(1, endH - startH)
+  local intMin = math.max(5, intervalMin)
+  local reminders = math.max(1, math.floor((activeH * 60) / intMin))
+  local sipAuto = math.max(10, math.ceil(goalMl / reminders))
+  local sipsPerBottle = math.max(1, math.floor((bottleMl / sipAuto) + 0.5))
+  local refillsNeeded = math.max(0, math.ceil(goalMl / bottleMl) - 1)
+  return {
+    activeHours = activeH,
+    reminders = reminders,
+    sipMl = sipAuto,
+    sipsPerBottle = sipsPerBottle,
+    refillsNeeded = refillsNeeded,
+  }
+end
+
+local function bottleSize() return math.max(250, tonumber(prefVal("water_bottle_ml", 500)) or 500) end
+local function waterGoal() return math.max(500, tonumber(prefVal("water_goal_ml", 1500)) or 1500) end
+local function waterStartH() return math.max(0, math.min(22, tonumber(prefVal("water_active_start", 8)) or 8)) end
+local function waterEndH() return math.max(waterStartH() + 1, math.min(24, tonumber(prefVal("water_active_end", 17)) or 17)) end
+local function waterIntervalMin() return math.max(5, tonumber(prefVal("water_interval_min", 15)) or 15) end
+local function waterIntervalSec() return waterIntervalMin() * 60 end
 local function waterAutoEnabled() return prefVal("water_reminders_enabled", true) ~= false end
+local function waterAutoSip() return prefVal("water_auto_sip", true) ~= false end
+local function currentPlan()
+  return calcWaterPlan(waterGoal(), bottleSize(), waterStartH(), waterEndH(), waterIntervalMin())
+end
+local function sipSize()
+  if waterAutoSip() then return currentPlan().sipMl end
+  return math.max(10, tonumber(prefVal("water_sip_ml", 42)) or 42)
+end
+
+local alertVisible = false
+local hiddenByFullscreen = false
+local expandedOpen = false
+
+local function showWaterAlert(mode)
+  if hiddenByFullscreen then return end
+  setStateIfChanged("water_alert_mode", mode)
+  alertVisible = true
+  setStateIfChanged("water_alert_visible", true)
+  if not expandedOpen then
+    noctalia.layer.hide("notch_pill")
+    noctalia.layer.show("notch_alert")
+  end
+end
+
+local function hideWaterAlert()
+  if not alertVisible then return end
+  alertVisible = false
+  setStateIfChanged("water_alert_visible", false)
+  noctalia.layer.hide("notch_alert")
+  if not expandedOpen and not hiddenByFullscreen then
+    noctalia.layer.show("notch_pill")
+  end
+end
 
 local water = loadJson(WATER_FILE, {
   date = todayKey(),
@@ -171,22 +232,17 @@ local function syncWaterDate()
   end
 end
 
-local stateCache = {}
-local function setStateIfChanged(k, v)
-  if stateCache[k] ~= v then
-    stateCache[k] = v
-    noctalia.state.set(k, v)
-  end
-end
-
 local function publishWater()
   syncWaterDate()
   local bMax = bottleSize()
+  local plan = currentPlan()
   local sip = sipSize()
   local bRem = math.max(0, math.min(bMax, tonumber(water.bottle_remaining_ml) or 0))
-  local sipsLeft = math.floor(bRem / sip)
+  local sipsLeft = math.floor(bRem / math.max(1, sip))
   local now = os.time()
-  local nextIn = math.max(0, (tonumber(water.next_reminder_at) or (now + waterIntervalSec())) - now)
+  local nextAt = tonumber(water.next_reminder_at) or (now + waterIntervalSec())
+  local nextIn = math.max(0, nextAt - now)
+  local nextHm = os.date("%H:%M", nextAt)
   local refillEta = (sipsLeft > 0) and os.date("%H:%M", now + nextIn + (sipsLeft - 1) * waterIntervalSec()) or "Ahora"
 
   setStateIfChanged("water_ml", water.ml or 0)
@@ -197,8 +253,13 @@ local function publishWater()
   setStateIfChanged("water_sips_left", sipsLeft)
   setStateIfChanged("water_refills_today", water.refills_today or 0)
   setStateIfChanged("water_next_in_sec", nextIn)
+  setStateIfChanged("water_next_hm", nextHm)
   setStateIfChanged("water_refill_eta", refillEta)
   setStateIfChanged("water_refill_needed", bRem < sip)
+  setStateIfChanged("water_reminders_day", plan.reminders)
+  setStateIfChanged("water_sip_calc", sip)
+  setStateIfChanged("water_sips_per_bottle", plan.sipsPerBottle)
+  setStateIfChanged("water_refills_plan", plan.refillsNeeded)
 end
 
 local function scheduleNextWaterReminder(customSec)
@@ -211,55 +272,25 @@ local function sendWaterReminder(isTest)
   syncWaterDate()
   local sip = sipSize()
   local bRem = math.max(0, tonumber(water.bottle_remaining_ml) or 0)
-  local bMax = bottleSize()
-  local sipsLeft = math.floor(bRem / sip)
 
-  local title, body, actions
+  -- Solo alerta inline estilo Nusa (sin toast flotante duplicado de Noctalia)
   if bRem < sip then
-    title = "Nux · Termo vacío"
-    body = string.format("Rellena tu termo (%d ml) antes de la próxima toma.", bMax)
-    actions = {
-      { id = "refill", label = "Rellené el termo" },
-      { id = "refill_drink", label = string.format("Rellené + %d ml", sip) },
-      { id = "snooze", label = "+10 min" },
-    }
-    bumpNotchCmd("notify:Termo vacío · rellena")
+    showWaterAlert("refill")
   else
-    title = string.format("Nux · Toma %d ml", sip)
-    body = string.format("Termo: %d/%d ml (%d toma%s restante%s). Hoy: %d/%d ml",
-      bRem, bMax, sipsLeft, sipsLeft == 1 and "" or "s", sipsLeft == 1 and "" or "s",
-      water.ml or 0, waterGoal())
-    if sipsLeft <= 1 then
-      actions = {
-        { id = "drink", label = string.format("Tomé %d ml", sip) },
-        { id = "refill", label = "Rellené el termo" },
-        { id = "snooze", label = "+10 min" },
-      }
-    else
-      actions = {
-        { id = "drink", label = string.format("Tomé %d ml", sip) },
-        { id = "snooze", label = "+10 min" },
-      }
-    end
-    bumpNotchCmd("notify:Toma " .. tostring(sip) .. " ml")
+    showWaterAlert("drink")
   end
-
-  noctalia.notify(title, body, {
-    actions = actions,
-    onAction = "onWaterAction",
-    context = isTest and "test" or "auto",
-  })
 
   if not isTest then
     scheduleNextWaterReminder()
   end
 end
 
-local function addWater(delta)
+local function addWater(delta, fromAlert)
   syncWaterDate()
   local goal = waterGoal()
   local prev = water.ml or 0
-  local amount = math.floor(tonumber(delta) or sipSize())
+  local sip = sipSize()
+  local amount = math.floor(tonumber(delta) or sip)
   if amount <= 0 then
     return
   end
@@ -272,19 +303,20 @@ local function addWater(delta)
   publishWater()
 
   if prev < goal and water.ml >= goal then
-    noctalia.notify("Nux · ¡Meta lograda!", string.format("%d / %d ml hoy. ¡Bien ahí!", water.ml, goal))
-    bumpNotchCmd("notify:Meta agua lograda")
-  elseif (water.bottle_remaining_ml or 0) < sipSize() then
-    noctalia.notify("Nux · Rellena tu termo", string.format("Tu termo (%d ml) quedó vacío. Hoy: %d/%d ml.", bottleSize(), water.ml, goal), {
-      actions = {
-        { id = "refill", label = "Rellené el termo" },
-        { id = "snooze", label = "+10 min" },
-      },
-      onAction = "onWaterAction",
-    })
-    bumpNotchCmd(string.format("notify:+%d ml · rellena termo", amount))
+    if fromAlert then
+      showWaterAlert("goal")
+    else
+      bumpNotchCmd("notify:Meta agua lograda")
+    end
+  elseif (water.bottle_remaining_ml or 0) < sip then
+    if fromAlert then
+      showWaterAlert("refill")
+    else
+      bumpNotchCmd(string.format("notify:+%d ml · rellena termo", amount))
+    end
   else
-    bumpNotchCmd(string.format("notify:+%d ml · %sL hoy", amount, fmtLiters(water.ml)))
+    if fromAlert then hideWaterAlert() end
+    bumpNotchCmd(string.format("notify:+%d ml · %sL", amount, fmtLiters(water.ml)))
   end
 end
 
@@ -294,6 +326,7 @@ local function refillBottle()
   water.refills_today = (tonumber(water.refills_today) or 0) + 1
   saveJson(WATER_FILE, water)
   publishWater()
+  hideWaterAlert()
   bumpNotchCmd("notify:Termo lleno " .. tostring(bottleSize()) .. "ml")
 end
 
@@ -638,10 +671,8 @@ local function pollBattery()
 end
 
 -- ── Gestión de capas inmutables + guardia cursorpos (~6ms) ───────────────────
-local expandedOpen = false
 local closingAnim = false
 local closeAnimStartMs = 0
-local hiddenByFullscreen = false
 local outsideSinceMs = 0
 local lastWatchMs = 0
 local cachedBounds = {}
@@ -699,6 +730,7 @@ local function openExpanded(tab, pinFlag)
     cachedBounds = {}
     noctalia.setUpdateInterval(80)
     noctalia.layer.hide("notch_pill")
+    noctalia.layer.hide("notch_alert")
     noctalia.layer.show("notch_expanded")
     refreshExpandedBounds()
     pollMedia(true)
@@ -721,7 +753,9 @@ local function finishCloseExpanded()
     expandedOpen = false
     noctalia.setUpdateInterval(1000)
     noctalia.layer.hide("notch_expanded")
-    if not hiddenByFullscreen then noctalia.layer.show("notch_pill") end
+    if not hiddenByFullscreen then
+      noctalia.layer.show(alertVisible and "notch_alert" or "notch_pill")
+    end
   end
 end
 
@@ -782,11 +816,12 @@ local function pollFullscreen()
     if fs >= 1 and not hiddenByFullscreen then
       hiddenByFullscreen = true
       noctalia.layer.hide("notch_expanded")
+      noctalia.layer.hide("notch_alert")
       noctalia.layer.hide("notch_pill")
       expandedOpen = false
     elseif fs == 0 and hiddenByFullscreen then
       hiddenByFullscreen = false
-      noctalia.layer.show("notch_pill")
+      noctalia.layer.show(alertVisible and "notch_alert" or "notch_pill")
     end
   end)
 end
@@ -1289,7 +1324,34 @@ local function runSmartOcr()
 end
 
 function onIpc(event, payload)
-  if event == "water-add" then addWater(payload)
+  if event == "water-add" then addWater(payload, false)
+  elseif event == "water-alert-drank" then addWater(sipSize(), true)
+  elseif event == "water-alert-refilled" then refillBottle()
+  elseif event == "water-alert-snooze" then
+    scheduleNextWaterReminder(10 * 60)
+    hideWaterAlert()
+    bumpNotchCmd("notify:Agua pospuesta 10m")
+  elseif event == "water-alert-dismiss" then hideWaterAlert()
+  elseif event == "water-alert-test-drink" then showWaterAlert("drink")
+  elseif event == "water-alert-test-refill" then showWaterAlert("refill")
+  elseif event == "water-step-bottle" then
+    local step = tonumber(payload) or 0
+    local nextB = math.max(250, math.min(3000, bottleSize() + step))
+    setPref("water_bottle_ml", tostring(nextB))
+    water.bottle_remaining_ml = math.min(nextB, tonumber(water.bottle_remaining_ml) or nextB)
+    saveJson(WATER_FILE, water)
+    publishWater()
+  elseif event == "water-step-hour" then
+    local which, deltaStr = tostring(payload or ""):match("^([^|]+)|(.*)$")
+    local d = tonumber(deltaStr) or 0
+    if which == "start" then
+      local nh = math.max(0, math.min(waterEndH() - 1, waterStartH() + d))
+      setPref("water_active_start", tostring(nh))
+    elseif which == "end" then
+      local nh = math.max(waterStartH() + 1, math.min(24, waterEndH() + d))
+      setPref("water_active_end", tostring(nh))
+    end
+    publishWater()
   elseif event == "water-refill" then refillBottle()
   elseif event == "water-snooze" then scheduleNextWaterReminder((tonumber(payload) or 10) * 60)
   elseif event == "water-undo" then undoWater()
@@ -1298,7 +1360,7 @@ function onIpc(event, payload)
   elseif event == "water-test-notify" then sendWaterReminder(true)
   elseif event == "pref-set" then
     local k, v = tostring(payload or ""):match("^([^=]+)=(.*)$")
-    if k and v then setPref(k, v) end
+    if k and v then setPref(k, v); publishWater() end
   elseif event == "pomo-start" then
     local mins = tonumber(payload)
     if mins and mins > 0 then setPomoMinutes(mins, "focus")

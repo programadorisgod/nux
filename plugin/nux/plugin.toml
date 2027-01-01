@@ -14,7 +14,7 @@ key = "water_goal_ml"
 type = "int"
 label_key = "settings.water_goal_ml.label"
 description_key = "settings.water_goal_ml.description"
-default = 2000
+default = 1500
 min = 500
 max = 6000
 step = 100
@@ -24,27 +24,34 @@ key = "water_bottle_ml"
 type = "int"
 label_key = "settings.water_bottle_ml.label"
 description_key = "settings.water_bottle_ml.description"
-default = 750
+default = 500
 min = 250
 max = 3000
 step = 50
+
+[[setting]]
+key = "water_auto_sip"
+type = "bool"
+label_key = "settings.water_auto_sip.label"
+description_key = "settings.water_auto_sip.description"
+default = true
 
 [[setting]]
 key = "water_sip_ml"
 type = "int"
 label_key = "settings.water_sip_ml.label"
 description_key = "settings.water_sip_ml.description"
-default = 250
-min = 100
+default = 42
+min = 10
 max = 600
-step = 50
+step = 5
 
 [[setting]]
 key = "water_interval_min"
 type = "int"
 label_key = "settings.water_interval_min.label"
 description_key = "settings.water_interval_min.description"
-default = 25
+default = 15
 min = 5
 max = 120
 step = 5
@@ -71,10 +78,17 @@ key = "water_active_end"
 type = "int"
 label_key = "settings.water_active_end.label"
 description_key = "settings.water_active_end.description"
-default = 22
+default = 17
 min = 1
 max = 24
 step = 1
+
+[[setting]]
+key = "ui_lang"
+type = "string"
+label_key = "settings.ui_lang.label"
+description_key = "settings.ui_lang.description"
+default = "es"
 
 [[setting]]
 key = "focus_minutes"
@@ -228,6 +242,15 @@ entry = "service.luau"
 [[layer]]
 id = "notch_pill"
 entry = "notch_pill.luau"
+layer = "overlay"
+anchors = ["top"]
+exclusive_zone = -1
+keyboard = "none"
+output = "all"
+
+[[layer]]
+id = "notch_alert"
+entry = "notch_alert.luau"
 layer = "overlay"
 anchors = ["top"]
 exclusive_zone = -1

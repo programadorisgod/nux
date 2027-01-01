@@ -50,6 +50,10 @@
   "settings.enable_mirage_experimental.description": "Descripción local opcional de imágenes junto a Smart OCR.",
   "settings.notch_expand_on_hover.label": "Expandir notch al pasar el ratón",
   "settings.notch_expand_on_hover.description": "Expande automáticamente el notch superior central de Nusa al hacer hover.",
+  "settings.water_auto_sip.label": "Calcular toma automáticamente",
+  "settings.water_auto_sip.description": "Divide tu meta entre los recordatorios diarios igual que Nusa.",
+  "settings.ui_lang.label": "Idioma de Nux (es/en)",
+  "settings.ui_lang.description": "Idioma de las vistas y alertas de hidratación: es o en.",
   "settings.notch_collapse_delay_ms.label": "Retardo de cierre al salir (ms)",
   "settings.notch_collapse_delay_ms.description": "Tiempo de espera antes de colapsar el notch cuando sale el puntero."
 }
