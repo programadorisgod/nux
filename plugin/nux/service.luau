@@ -485,7 +485,8 @@ end
 
 local pomo = {
   running = false,
-  mode = "focus",
+  mode = "focus",   -- "focus" | "short" | "long"
+  step = 1,         -- 1..4 dentro de la ronda actual
   remaining = (tonumber(prefVal("focus_minutes", 25)) or 25) * 60,
   total = (tonumber(prefVal("focus_minutes", 25)) or 25) * 60,
   sessions_today = tonumber((focusHist.sessions or {})[todayKey()]) or 0,
@@ -493,27 +494,44 @@ local pomo = {
 }
 
 local function publishPomo()
-  noctalia.state.set("pomo_running", pomo.running)
-  noctalia.state.set("pomo_mode", pomo.mode)
-  noctalia.state.set("pomo_remaining", pomo.remaining)
-  noctalia.state.set("pomo_total", pomo.total)
-  noctalia.state.set("pomo_sessions", pomo.sessions_today)
+  setStateIfChanged("pomo_running", pomo.running)
+  setStateIfChanged("pomo_mode", pomo.mode)
+  setStateIfChanged("pomo_step", pomo.step)
+  setStateIfChanged("pomo_remaining", pomo.remaining)
+  setStateIfChanged("pomo_total", pomo.total)
+  setStateIfChanged("pomo_sessions", pomo.sessions_today)
+end
+
+local function setPomoPhase(modeName, stepNum, autoRun, customMins)
+  local fMin = tonumber(prefVal("focus_minutes", 25)) or 25
+  local sMin = tonumber(prefVal("short_break_minutes", 5)) or 5
+  local lMin = tonumber(prefVal("long_break_minutes", 15)) or 15
+  local md = modeName or "focus"
+  local m = tonumber(customMins)
+  if not m or m <= 0 then
+    if md == "short" then m = sMin
+    elseif md == "long" then m = lMin
+    else m = fMin end
+  end
+  m = math.max(1, math.floor(m))
+  pomo.mode = md
+  pomo.step = math.max(1, math.min(4, math.floor(tonumber(stepNum) or pomo.step or 1)))
+  pomo.total = m * 60
+  pomo.remaining = m * 60
+  pomo.running = autoRun == true
+  publishPomo()
 end
 
 local function setPomoMinutes(mins, modeName)
-  local m = math.max(1, math.floor(tonumber(mins) or (tonumber(prefVal("focus_minutes", 25)) or 25)))
-  pomo.mode = modeName or "focus"
-  pomo.total = m * 60
-  pomo.remaining = m * 60
-  pomo.running = true
-  publishPomo()
+  setPomoPhase(modeName or "focus", pomo.step, true, mins)
 end
 
 function onPomoAction(actionId, _ctx)
   if actionId == "break" then
-    setPomoMinutes(tonumber(prefVal("short_break_minutes", 5)) or 5, "short")
+    setPomoPhase(pomo.step >= 4 and "long" or "short", pomo.step, true)
   elseif actionId == "focus" then
-    setPomoMinutes(tonumber(prefVal("focus_minutes", 25)) or 25, "focus")
+    local nextStep = (pomo.mode == "long") and 1 or math.min(4, (pomo.step or 1) + 1)
+    setPomoPhase("focus", nextStep, true)
   end
 end
 
@@ -1196,18 +1214,19 @@ function update()
         if pomo.mode == "focus" then
           pomo.sessions_today += 1
           recordFocusCompletion(math.max(1, math.floor(pomo.total / 60)))
-          noctalia.notify("Nux · Foco", "¡Sesión completada! ¿Inicias un descanso?", {
-            actions = {
-              { id = "break", label = "Descanso" },
-              { id = "focus", label = "Otra sesión" },
-            },
-            onAction = "onPomoAction",
-          })
+          if pomo.step >= 4 then
+            setPomoPhase("long", 4, false)
+            showWaterAlert("pomo-long")
+          else
+            setPomoPhase("short", pomo.step, false)
+            showWaterAlert("pomo-break")
+          end
+        elseif pomo.mode == "long" then
+          setPomoPhase("focus", 1, false)
+          showWaterAlert("pomo-focus")
         else
-          noctalia.notify("Nux · Foco", "Descanso terminado. ¿Listo para volver?", {
-            actions = { { id = "focus", label = "Iniciar foco" } },
-            onAction = "onPomoAction",
-          })
+          setPomoPhase("focus", math.min(4, (pomo.step or 1) + 1), false)
+          showWaterAlert("pomo-focus")
         end
         publishPomo()
       end
@@ -1367,11 +1386,29 @@ function onIpc(event, payload)
     else pomo.running = true; publishPomo() end
   elseif event == "pomo-pause" then pomo.running = false; publishPomo()
   elseif event == "pomo-reset" then
-    local mins = tonumber(payload) or (tonumber(prefVal("focus_minutes", 25)) or 25)
-    pomo.running = false; pomo.mode = "focus"; pomo.total = mins * 60; pomo.remaining = mins * 60
-    publishPomo()
+    if payload == "round" or (not pomo.running and pomo.remaining >= pomo.total) then
+      setPomoPhase("focus", 1, false)
+    else
+      setPomoPhase(pomo.mode, pomo.step, false)
+    end
+  elseif event == "pomo-jump" then
+    local pStr = tostring(payload or "")
+    if pStr == "long" then
+      setPomoPhase("long", 4, false)
+    else
+      local md, st = pStr:match("^([^|]+)|(%d+)$")
+      if md and st then
+        setPomoPhase(md, tonumber(st), false)
+      end
+    end
   elseif event == "pomo-break" then
-    setPomoMinutes(tonumber(payload) or (tonumber(prefVal("short_break_minutes", 5)) or 5), "short")
+    setPomoPhase("short", pomo.step, true, tonumber(payload))
+  elseif event == "pomo-alert-start" then
+    hideWaterAlert()
+    pomo.running = true
+    publishPomo()
+  elseif event == "pomo-alert-test" then
+    showWaterAlert(tostring(payload or "") ~= "" and tostring(payload) or "pomo-break")
   elseif event == "todo-add" then addTodo(payload)
   elseif event == "todo-add-dated" then
     local dd, txt = tostring(payload or ""):match("^([^|]+)|(.*)$")

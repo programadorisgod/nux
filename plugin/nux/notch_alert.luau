@@ -142,6 +142,8 @@ function render()
   local en = isEn()
 
   local title, sub, iconName, primaryLbl, primaryEv, showSnooze
+  local isPomo = (mode == "pomo-break" or mode == "pomo-long" or mode == "pomo-focus")
+  local isGoal = (mode == "goal")
   if mode == "refill" then
     title = en and "Time to Refill" or "Hora de rellenar"
     sub = en and "Bottle likely empty" or "Termo vacío"
@@ -156,6 +158,27 @@ function render()
     primaryLbl = "OK"
     primaryEv = "water-alert-dismiss"
     showSnooze = false
+  elseif mode == "pomo-break" then
+    title = en and "Focus Done" or "¡Foco listo!"
+    sub = en and "Short break time" or "Descanso corto"
+    iconName = "coffee"
+    primaryLbl = en and "Break" or "Ir"
+    primaryEv = "pomo-alert-start"
+    showSnooze = true
+  elseif mode == "pomo-long" then
+    title = en and "Round Done!" or "¡Ronda lista!"
+    sub = en and "Long break time" or "Descanso largo"
+    iconName = "sparkles"
+    primaryLbl = en and "Start" or "Ir"
+    primaryEv = "pomo-alert-start"
+    showSnooze = true
+  elseif mode == "pomo-focus" then
+    title = en and "Break Done" or "Fin descanso"
+    sub = en and "Back to focus" or "Vuelve al foco"
+    iconName = "flame"
+    primaryLbl = en and "Focus" or "Foco"
+    primaryEv = "pomo-alert-start"
+    showSnooze = true
   else
     title = en and "Time to Drink" or "Hora de beber"
     sub = string.format("%s · %d ml", en and "Stay hydrated!" or "¡Hidrátate!", sip)
@@ -165,28 +188,27 @@ function render()
     showSnooze = true
   end
 
-  local isGoal = (mode == "goal")
   local wave = pulseActive and (0.5 - 0.5 * math.cos(pulseT * 3.1)) or 0.35
-  local accentBase = isGoal and "#4ade80" or "#38bdf8"
-  local accentPeak = isGoal and "#bbf7d0" or "#e0f2fe"
+  local accentBase = isGoal and "#4ade80" or (isPomo and "#a78bfa" or "#38bdf8")
+  local accentPeak = isGoal and "#bbf7d0" or (isPomo and "#ede9fe" or "#e0f2fe")
   local accent = blendHex(accentBase, accentPeak, wave * 0.65)
-  local ringBg = blendHex(isGoal and "#0c2216" or "#061524", isGoal and "#154026" or "#0d3559", wave)
-  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or "#08223a", wave * 0.85)
-  local outerBdr = (isGoal and "#22c55e" or "#38bdf8") .. hexByte(48 + wave * 125)
-  local innerBdr = (isGoal and "#4ade80" or "#28b6f6") .. hexByte(80 + wave * 145)
-  local shellBdr = (isGoal and "#22c55e" or "#28b6f6") .. hexByte(60 + wave * 60)
-  local primaryFill = isGoal and "#143522" or "#0c2848"
+  local ringBg = blendHex(isGoal and "#0c2216" or (isPomo and "#18102e" or "#061524"), isGoal and "#154026" or (isPomo and "#2e1b5c" or "#0d3559"), wave)
+  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or (isPomo and "#1f1240" or "#08223a"), wave * 0.85)
+  local outerBdr = (isGoal and "#22c55e" or (isPomo and "#8b5cf6" or "#38bdf8")) .. hexByte(48 + wave * 125)
+  local innerBdr = (isGoal and "#4ade80" or (isPomo and "#a78bfa" or "#28b6f6")) .. hexByte(80 + wave * 145)
+  local shellBdr = (isGoal and "#22c55e" or (isPomo and "#7c5cff" or "#28b6f6")) .. hexByte(60 + wave * 60)
+  local primaryFill = isGoal and "#143522" or (isPomo and "#28194f" or "#0c2848")
   local dropletSize = (wave > 0.68) and 12 or 11
 
   local buttons = {}
   if showSnooze then
     table.insert(buttons, pillBtn(
       "na-snooze",
-      en and "Snooze" or "Posponer",
+      isPomo and (en and "Skip" or "Omitir") or (en and "Snooze" or "Posponer"),
       "#1c1f28",
       "#e2e8f0",
       "#ffffff14",
-      function() triggerExit("water-alert-snooze") end
+      function() triggerExit(isPomo and "water-alert-dismiss" or "water-alert-snooze") end
     ))
   end
   table.insert(buttons, pillBtn(

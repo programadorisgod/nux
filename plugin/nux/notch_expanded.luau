@@ -80,6 +80,7 @@ local pomoRem = 25 * 60
 local pomoTotal = 25 * 60
 local pomoSessions = 0
 local pomoMode = "focus"
+local pomoStep = 1
 local focusHist = { days = {}, sessions = {} }
 local weather = nil
 local media = { playing = false, title = "", artist = "", player = "", pos_s = 0, len_s = 0, vol = 0, muted = false }
@@ -170,6 +171,7 @@ local function syncState()
 
   pomoRunning = noctalia.state.get("pomo_running") == true
   pomoMode = tostring(noctalia.state.get("pomo_mode") or "focus")
+  pomoStep = math.max(1, math.min(4, tonumber(noctalia.state.get("pomo_step")) or 1))
   pomoRem = tonumber(noctalia.state.get("pomo_remaining")) or (25 * 60)
   pomoTotal = math.max(60, tonumber(noctalia.state.get("pomo_total")) or (25 * 60))
   pomoSessions = tonumber(noctalia.state.get("pomo_sessions")) or 0
@@ -750,32 +752,113 @@ local function renderFocus(w, bodyH)
   local fMin = tonumber(noctalia.state.get("cfg_focus_min")) or 25
   local sMin = tonumber(noctalia.state.get("cfg_short_min")) or 5
   local lMin = tonumber(noctalia.state.get("cfg_long_min")) or 15
-  local isBreak = pomoMode ~= "focus"
-  local accent = isBreak and "#22c55e" or "#f87171"
-  local ringState = isBreak and L("Desc.", "Break") or (pomoRunning and L("Foco", "Focus") or (pomoRem < pomoTotal and L("Pausa", "Paused") or L("Listo", "Ready")))
-  local fActive = (not isBreak) and (pomoTotal == fMin * 60)
-  local sActive = isBreak and (pomoTotal == sMin * 60)
-  local lActive = isBreak and (pomoTotal == lMin * 60)
-  return ui.row({ width = innerW, height = bodyH, paddingH = 8, gap = 12, align = "center", justify = "center" }, {
-    ui.column({ width = 78, height = 78, radius = 39, fill = isBreak and "#0f1e15" or "#1a1116", border = pomoRunning and accent or "#ffffff2a", borderWidth = 4, align = "center", justify = "center", gap = 1 }, {
-      ui.glyph({ name = isBreak and "coffee" or "flame", size = 17, color = accent }),
-      ui.label({ text = ringState, fontSize = 9, color = "#e2e8f0" }),
+  local step = pomoStep
+  local isLong = (pomoMode == "long")
+  local isShort = (pomoMode == "short")
+  local isBreak = isLong or isShort
+  local accent = isBreak and "#34d399" or "#a78bfa"
+  local primaryFill = isBreak and "#14533d" or "#7c5cff"
+  local primaryBdr = isBreak and "#34d399" or "#a78bfa"
+
+  local phaseHdr
+  if isLong then phaseHdr = L("Descanso largo", "Long break")
+  elseif isShort then phaseHdr = string.format("%s · %d %s 3", L("Descanso", "Break"), step, L("de", "of"))
+  else phaseHdr = string.format("%s · %d %s 4", L("Foco", "Focus"), step, L("de", "of")) end
+
+  local curMin = math.max(1, math.floor((pomoTotal + 30) / 60))
+  local statusTxt = pomoRunning and L("Activo", "Running") or (pomoRem < pomoTotal and L("Pausa", "Paused") or L("Listo", "Ready"))
+
+  local roundMin = (4 * fMin) + (3 * sMin) + lMin
+  local rh, rm = math.floor(roundMin / 60), roundMin % 60
+  local roundTxt
+  if rh > 0 and rm > 0 then roundTxt = string.format("%d h %d min · 4 %s", rh, rm, L("sesiones", "sessions"))
+  elseif rh > 0 then roundTxt = string.format("%d h · 4 %s", rh, L("sesiones", "sessions"))
+  else roundTxt = string.format("%d min · 4 %s", rm, L("sesiones", "sessions")) end
+
+  local function segColor(kind, idx)
+    if kind == "focus" then
+      if idx < step or (idx == step and isBreak) or isLong then return "#7c5cff"
+      elseif idx == step and pomoMode == "focus" then return (pomoRunning or pomoRem < pomoTotal) and "#a78bfa" or "#3d3852"
+      else return "#262936" end
+    elseif kind == "short" then
+      if idx < step or isLong then return "#34d399"
+      elseif idx == step and isShort then return "#6ee7b7"
+      else return "#262936" end
+    else
+      if isLong then return "#6ee7b7"
+      else return "#262936" end
+    end
+  end
+
+  local segNodes = {}
+  local lblNodes = {}
+  for i = 1, 4 do
+    local isCur = (pomoMode == "focus" and step == i)
+    table.insert(segNodes, ui.row({
+      key = "pm-f-" .. tostring(i),
+      width = 27,
+      height = 5,
+      radius = 3,
+      fill = segColor("focus", i),
+      tooltip = string.format("%s %d", L("Foco", "Focus"), i),
+      onClick = function() sendService("pomo-jump", "focus|" .. tostring(i)) end,
+    }))
+    table.insert(lblNodes, ui.row({ width = 27, justify = "center", align = "center", onClick = function() sendService("pomo-jump", "focus|" .. tostring(i)) end }, {
+      ui.label({ text = tostring(i), fontSize = 8, fontWeight = isCur and "bold" or "normal", color = isCur and "#f8fafc" or "#64748b" }),
+    }))
+    if i < 4 then
+      table.insert(segNodes, ui.row({
+        key = "pm-s-" .. tostring(i),
+        width = 5,
+        height = 5,
+        radius = 3,
+        fill = segColor("short", i),
+        tooltip = L("Descanso corto", "Short break"),
+        onClick = function() sendService("pomo-jump", "short|" .. tostring(i)) end,
+      }))
+      table.insert(lblNodes, ui.box({ width = 5, height = 1 }))
+    end
+  end
+  table.insert(segNodes, ui.row({
+    key = "pm-long",
+    width = 22,
+    height = 5,
+    radius = 3,
+    fill = segColor("long", 1),
+    tooltip = L("Descanso largo", "Long break"),
+    onClick = function() sendService("pomo-jump", "long") end,
+  }))
+  table.insert(lblNodes, ui.row({ width = 22, justify = "center", align = "center", onClick = function() sendService("pomo-jump", "long") end }, {
+    ui.label({ text = "Long", fontSize = 8, fontWeight = isLong and "bold" or "normal", color = isLong and "#f8fafc" or "#64748b" }),
+  }))
+
+  local leftW = 128
+  local rightW = innerW - leftW - 29
+  return ui.row({ key = "pm-root", width = innerW, height = bodyH, paddingH = 6, gap = 8, align = "center", justify = "space_between" }, {
+    ui.column({ key = "pm-left", width = leftW, gap = 3, justify = "center" }, {
+      ui.label({ text = phaseHdr, fontSize = 9, color = "#94a3b8" }),
+      ui.label({ text = fmtTime(pomoRem), fontSize = 27, fontWeight = "bold", color = "#f8fafc" }),
+      ui.row({ gap = 5, align = "center" }, {
+        ui.label({ text = tostring(curMin) .. " min", fontSize = 10, fontWeight = "bold", color = "#f1f5f9" }),
+        ui.label({ text = statusTxt, fontSize = 10, fontWeight = "bold", color = accent }),
+      }),
+      ui.box({ width = 1, height = 1 }),
+      ui.progress({ progress = prog, height = 3, radius = 2, fill = isBreak and "#34d399" or "#8b5cf6", track = "#262936" }),
     }),
-    ui.column({ gap = 6, width = innerW - 110 }, {
-      ui.row({ justify = "space_between", align = "center" }, {
-        ui.label({ text = fmtTime(pomoRem), fontSize = 26, fontWeight = "bold", color = "#f8fafc" }),
-        ui.label({ text = string.format("%s: %d %s", L("Hoy", "Today"), pomoSessions, L("ses.", "sess.")), fontSize = 10, color = "#94a3b8" }),
-      }),
-      ui.progress({ progress = prog, height = 4, radius = 2, fill = accent, track = "#ffffff1a" }),
-      ui.row({ gap = 4, align = "center", justify = "space_between" }, {
-        ui.row({ gap = 4, align = "center" }, {
-          miniPill("foc-go", pomoRunning and L("Pausar", "Pause") or L("Iniciar", "Start"), true, function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end, { h = 21, padH = 9, fontSize = 9, fill = pomoRunning and "#1e293b" or (isBreak and "#0f2e1a" or "#2b1218"), border = accent, color = "#f8fafc" }),
-          miniPill("foc-f", tostring(fMin) .. "m", fActive, function() sendService("pomo-start", fMin) end, { h = 21, padH = 7, fontSize = 9, fill = fActive and "#2b1218" or "#181c24", border = fActive and "#f8717166" or "#ffffff16", color = fActive and "#fecaca" or "#cbd5e1" }),
-          miniPill("foc-s", tostring(sMin) .. "m", sActive, function() sendService("pomo-break", sMin) end, { h = 21, padH = 7, fontSize = 9, fill = sActive and "#0f2e1a" or "#181c24", border = sActive and "#22c55e66" or "#ffffff16", color = sActive and "#bbf7d0" or "#cbd5e1" }),
-          miniPill("foc-l", tostring(lMin) .. "m", lActive, function() sendService("pomo-break", lMin) end, { h = 21, padH = 7, fontSize = 9, fill = lActive and "#0f2e1a" or "#181c24", border = lActive and "#22c55e66" or "#ffffff16", color = lActive and "#bbf7d0" or "#cbd5e1" }),
+    ui.box({ width = 1, height = 74, fill = "#ffffff14" }),
+    ui.column({ key = "pm-right", width = rightW, gap = 8, justify = "center" }, {
+      ui.row({ width = rightW, justify = "space_between", align = "center" }, {
+        ui.label({ text = L("Esta ronda", "This round"), fontSize = 9, color = "#94a3b8" }),
+        ui.row({ gap = 5, align = "center" }, {
+          miniPill("foc-go", pomoRunning and L("Pausar", "Pause") or L("Iniciar", "Start"), true, function() sendService(pomoRunning and "pomo-pause" or "pomo-start", "") end, { h = 22, padH = 12, fontSize = 9, fill = primaryFill, border = primaryBdr, color = "#f8fafc" }),
+          miniIcon("foc-rst", "refresh", function() sendService("pomo-reset", "") end, { box = 22, size = 11, radius = 11, fill = "#1c1f28", border = "#ffffff18", color = "#e2e8f0", tooltip = L("Reiniciar (otra vez = ronda)", "Reset (again = round)") }),
         }),
-        miniIcon("foc-rst", "refresh", function() sendService("pomo-reset", fMin) end, { box = 19, size = 11, tooltip = "Reset" }),
       }),
+      ui.column({ gap = 3 }, {
+        ui.row({ gap = 4, align = "center" }, segNodes),
+        ui.row({ gap = 4, align = "center" }, lblNodes),
+      }),
+      ui.label({ text = roundTxt, fontSize = 8, color = "#94a3b8" }),
     }),
   })
 end
@@ -1591,6 +1674,9 @@ end)
 noctalia.state.watch("water_bottle_rem", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("water_next_in_sec", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("pomo_remaining", function() if activeTab == "focus" then render() end end)
+noctalia.state.watch("pomo_mode", function() if activeTab == "focus" then render() end end)
+noctalia.state.watch("pomo_step", function() if activeTab == "focus" then render() end end)
+noctalia.state.watch("pomo_running", function() if activeTab == "focus" then render() end end)
 noctalia.state.watch("todos_json", function() if activeTab == "todo" or activeTab == "calendar" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
