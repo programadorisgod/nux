@@ -24,6 +24,99 @@ local function getShellFill()
   return (noctalia.state.get("cfg_notch_glass") == true) and "#0b0f18df" or "#060608fa"
 end
 
+local alertAlpha = 0.25
+local enterMs = 1
+local exitMs = 0
+local exitEv = ""
+local pulseT = 0
+local pulseActive = true
+local MAX_PULSE_SEC = 20
+
+local function easeOutCubic(t)
+  local inv = 1 - math.max(0, math.min(1, t))
+  return 1 - inv * inv * inv
+end
+
+local function hexByte(n)
+  local v = math.max(0, math.min(255, math.floor(n + 0.5)))
+  return string.format("%02x", v)
+end
+
+local function blendHex(a, b, t)
+  local r1, g1, b1 = tonumber(a:sub(2, 3), 16) or 0, tonumber(a:sub(4, 5), 16) or 0, tonumber(a:sub(6, 7), 16) or 0
+  local r2, g2, b2 = tonumber(b:sub(2, 3), 16) or 0, tonumber(b:sub(4, 5), 16) or 0, tonumber(b:sub(6, 7), 16) or 0
+  local r = r1 + (r2 - r1) * t
+  local g = g1 + (g2 - g1) * t
+  local bl = b1 + (b2 - b1) * t
+  return string.format("#%s%s%s", hexByte(r), hexByte(g), hexByte(bl))
+end
+
+local function startEnterAnim()
+  alertAlpha = 0.25
+  enterMs = 1
+  exitMs = 0
+  exitEv = ""
+  pulseT = 0
+  pulseActive = true
+  layer.setNeedsFrameTick(true)
+end
+
+local function triggerExit(ev)
+  if exitMs > 0 then return end
+  exitEv = ev
+  exitMs = 1
+  pulseActive = false
+  layer.setNeedsFrameTick(true)
+end
+
+function onFrameTick(deltaMs)
+  local dt = math.min(50, tonumber(deltaMs) or 16)
+  local keep = false
+
+  if exitMs > 0 then
+    exitMs += dt
+    local p = exitMs / 115
+    if p >= 1 then
+      alertAlpha = 0.0
+      local ev = exitEv
+      exitMs = 0
+      exitEv = ""
+      layer.setNeedsFrameTick(false)
+      render()
+      sendService(ev, "")
+      return
+    else
+      alertAlpha = 1.0 - (p * p)
+      keep = true
+    end
+  else
+    if enterMs > 0 then
+      enterMs += dt
+      local p = enterMs / 190
+      if p >= 1 then
+        alertAlpha = 1.0
+        enterMs = 0
+      else
+        alertAlpha = 0.25 + 0.75 * easeOutCubic(p)
+        keep = true
+      end
+    end
+    if pulseActive and noctalia.state.get("water_alert_visible") ~= false then
+      pulseT += dt / 1000
+      if pulseT >= MAX_PULSE_SEC then
+        pulseActive = false
+      else
+        keep = true
+      end
+    else
+      pulseActive = false
+    end
+  end
+
+  render()
+  if not keep then layer.setNeedsFrameTick(false) end
+end
+
 local function pillBtn(key, label, fill, textColor, borderColor, onClickFn)
   return ui.row({
     key = key,
@@ -72,10 +165,18 @@ function render()
     showSnooze = true
   end
 
-  local accent = mode == "goal" and "#4ade80" or "#38bdf8"
-  local ringBg = mode == "goal" and "#0c2216" or "#061524"
-  local ringBdr = mode == "goal" and "#22c55e66" or "#28b6f655"
-  local primaryFill = mode == "goal" and "#143522" or "#0c2848"
+  local isGoal = (mode == "goal")
+  local wave = pulseActive and (0.5 - 0.5 * math.cos(pulseT * 3.1)) or 0.35
+  local accentBase = isGoal and "#4ade80" or "#38bdf8"
+  local accentPeak = isGoal and "#bbf7d0" or "#e0f2fe"
+  local accent = blendHex(accentBase, accentPeak, wave * 0.65)
+  local ringBg = blendHex(isGoal and "#0c2216" or "#061524", isGoal and "#154026" or "#0d3559", wave)
+  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or "#08223a", wave * 0.85)
+  local outerBdr = (isGoal and "#22c55e" or "#38bdf8") .. hexByte(48 + wave * 125)
+  local innerBdr = (isGoal and "#4ade80" or "#28b6f6") .. hexByte(80 + wave * 145)
+  local shellBdr = (isGoal and "#22c55e" or "#28b6f6") .. hexByte(60 + wave * 60)
+  local primaryFill = isGoal and "#143522" or "#0c2848"
+  local dropletSize = (wave > 0.68) and 12 or 11
 
   local buttons = {}
   if showSnooze then
@@ -85,16 +186,16 @@ function render()
       "#1c1f28",
       "#e2e8f0",
       "#ffffff14",
-      function() sendService("water-alert-snooze", "") end
+      function() triggerExit("water-alert-snooze") end
     ))
   end
   table.insert(buttons, pillBtn(
     "na-primary",
     primaryLbl,
     primaryFill,
-    accent,
-    ringBdr,
-    function() sendService(primaryEv, "") end
+    accentBase,
+    innerBdr,
+    function() triggerExit(primaryEv) end
   ))
 
   layer.render(ui.row({
@@ -105,16 +206,17 @@ function render()
     paddingV = 4,
     gap = 6,
     radius = 14,
+    opacity = alertAlpha,
     fill = getShellFill(),
-    border = "#28b6f644",
+    border = shellBdr,
     borderWidth = 1,
     align = "center",
     justify = "space_between",
   }, {
     ui.row({ gap = 6, align = "center", flexGrow = 1 }, {
-      ui.row({ width = 26, height = 26, radius = 13, fill = ringBg, border = "#28b6f62e", borderWidth = 1, align = "center", justify = "center" }, {
-        ui.row({ width = 18, height = 18, radius = 9, fill = "#050910", border = ringBdr, borderWidth = 1, align = "center", justify = "center" }, {
-          ui.glyph({ name = iconName, size = 11, color = accent }),
+      ui.row({ width = 26, height = 26, radius = 13, fill = ringBg, border = outerBdr, borderWidth = 1, align = "center", justify = "center" }, {
+        ui.row({ width = 18, height = 18, radius = 9, fill = innerBg, border = innerBdr, borderWidth = 1, align = "center", justify = "center" }, {
+          ui.glyph({ name = iconName, size = dropletSize, color = accent }),
         }),
       }),
       ui.column({ gap = 0, flexGrow = 1 }, {
@@ -126,10 +228,15 @@ function render()
   }))
 end
 
-noctalia.state.watch("water_alert_mode", function() render() end)
+noctalia.state.watch("water_alert_visible", function(v)
+  if v == true then startEnterAnim(); render()
+  else pulseActive = false; layer.setNeedsFrameTick(false) end
+end)
+noctalia.state.watch("water_alert_mode", function() startEnterAnim(); render() end)
 noctalia.state.watch("water_sip_calc", function() render() end)
 noctalia.state.watch("water_ml", function() render() end)
 noctalia.state.watch("cfg_lang", function() render() end)
 noctalia.state.watch("cfg_notch_glass", function() render() end)
 
+startEnterAnim()
 render()

@@ -41,6 +41,8 @@ local keyInputKey = 0
 local newTodoId = ""
 local newTodoAlpha = 1.0
 local todoAnimMs = 0
+local waterPulseMs = 0
+local lastWaterMl = -1
 
 local shellAlpha = 1.0
 local shellAnimMode = "idle"
@@ -393,6 +395,11 @@ function onFrameTick(deltaMs)
     if p >= 1 then newTodoAlpha = 1.0; todoAnimMs = 0; newTodoId = ""
     else newTodoAlpha = 0.35 + 0.65 * easeOutCubic(p); active = true end
   end
+  if waterPulseMs > 0 then
+    waterPulseMs += dt
+    if waterPulseMs >= 520 then waterPulseMs = 0
+    else active = true end
+  end
   render()
   if not active then layer.setNeedsFrameTick(false) end
 end
@@ -454,10 +461,15 @@ local function miniIcon(key, glyph, onClickFn, opts)
   local o = opts or {}
   local sz = o.box or 16
   local active = o.active == true
+  local inner = ui.glyph({ name = glyph, size = o.size or 10, color = o.color or (active and "#f8fafc" or "#94a3b8") })
+  local kids = (o.padLeft and o.padLeft > 0)
+    and { ui.box({ width = o.padLeft, height = 1 }), inner }
+    or { inner }
   return ui.row({
     key = key,
     width = sz,
     height = sz,
+    gap = 0,
     radius = o.radius or math.floor(sz / 2),
     fill = o.fill or (active and "#1d8cf8" or "#00000000"),
     border = o.border or (active and "#38bdf8" or "#00000000"),
@@ -466,9 +478,7 @@ local function miniIcon(key, glyph, onClickFn, opts)
     justify = "center",
     tooltip = o.tooltip,
     onClick = onClickFn,
-  }, {
-    ui.glyph({ name = glyph, size = o.size or 10, color = o.color or (active and "#f8fafc" or "#94a3b8") }),
-  })
+  }, kids)
 end
 
 local function darkCard(w, h, children, onClickFn)
@@ -713,7 +723,7 @@ local function renderMedia(w)
       miniIcon("med-ocr", "scan", function() sendService("ocr", "") end, { box = 20, size = 12, color = "#94a3b8", tooltip = "Smart OCR" }),
     }),
     ui.progress({ progress = prog, height = 4, radius = 2, fill = "#38bdf8", track = "#ffffff1a" }),
-    ui.row({ justify = "space_between", align = "center", width = innerW, height = 26 }, {
+    ui.row({ justify = "center", align = "center", width = innerW, height = 28, gap = 0 }, {
       ui.row({ width = 96, gap = 2, align = "center", justify = "start" }, {
         miniIcon("med-vdown", "volume-2", function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-") end, { box = 18, size = 11, tooltip = L("Bajar volumen", "Volume down") }),
         ui.row({ paddingH = 2, onClick = function() noctalia.runAsync("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle") end, tooltip = L("Silenciar", "Mute") }, {
@@ -721,9 +731,9 @@ local function renderMedia(w)
         }),
         miniIcon("med-vup", "volume", function() noctalia.runAsync("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+") end, { box = 18, size = 11, tooltip = L("Subir volumen", "Volume up") }),
       }),
-      ui.row({ gap = 6, align = "center", justify = "center" }, {
+      ui.row({ width = innerW - 192, gap = 6, align = "center", justify = "center", height = 28 }, {
         miniIcon("med-prev", "player-skip-back", function() noctalia.runAsync("noctalia msg media previous") end, { box = 20, size = 12, color = "#cbd5e1", tooltip = L("Anterior", "Previous") }),
-        miniIcon("med-play", media.playing and "player-pause" or "player-play", function() noctalia.runAsync("noctalia msg media toggle") end, { box = 26, size = 13, radius = 13, active = true, fill = "#0c2848", border = "#38bdf8", color = "#e0f2fe", tooltip = media.playing and L("Pausar", "Pause") or L("Reproducir", "Play") }),
+        miniIcon("med-play", media.playing and "player-pause" or "player-play", function() noctalia.runAsync("noctalia msg media toggle") end, { box = 28, size = 13, radius = 14, active = true, padLeft = media.playing and 0 or 3, fill = "#0c2848", border = "#38bdf8", color = "#e0f2fe", tooltip = media.playing and L("Pausar", "Pause") or L("Reproducir", "Play") }),
         miniIcon("med-next", "player-skip-forward", function() noctalia.runAsync("noctalia msg media next") end, { box = 20, size = 12, color = "#cbd5e1", tooltip = L("Siguiente", "Next") }),
       }),
       ui.row({ width = 96, gap = 3, align = "center", justify = "end" }, {
@@ -988,16 +998,16 @@ local function renderWater(w, bodyH)
         width = 72,
         height = 72,
         radius = 36,
-        fill = "#07101c",
-        border = pct >= 100 and "#4ade80" or (sipsLeft == 0 and "#f59e0b" or "#1e3a5f"),
-        borderWidth = 5,
+        fill = (waterPulseMs > 0) and "#0b243d" or "#07101c",
+        border = (waterPulseMs > 0) and "#38bdf8" or (pct >= 100 and "#4ade80" or (sipsLeft == 0 and "#f59e0b" or "#1e3a5f")),
+        borderWidth = (waterPulseMs > 0) and 6 or 5,
         align = "center",
         justify = "center",
         gap = 0,
       }, {
         ui.label({ text = tostring(pct), fontSize = 20, fontWeight = "bold", color = "#f8fafc" }),
         ui.row({ gap = 2, align = "center" }, {
-          ui.glyph({ name = "droplet", size = 8, color = "#38bdf8" }),
+          ui.glyph({ name = "droplet", size = (waterPulseMs > 0) and 10 or 8, color = (waterPulseMs > 0) and "#e0f2fe" or "#38bdf8" }),
           ui.label({ text = "%", fontSize = 8, color = "#94a3b8" }),
         }),
       }),
@@ -1569,7 +1579,15 @@ function render()
   }))
 end
 
-noctalia.state.watch("water_ml", function() render() end)
+noctalia.state.watch("water_ml", function(v)
+  local nv = tonumber(v) or 0
+  if lastWaterMl >= 0 and nv ~= lastWaterMl and activeTab == "water" then
+    waterPulseMs = 1
+    kickFrameTick()
+  end
+  lastWaterMl = nv
+  render()
+end)
 noctalia.state.watch("water_bottle_rem", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("water_next_in_sec", function() if activeTab == "water" or activeTab == "widgets" then render() end end)
 noctalia.state.watch("pomo_remaining", function() if activeTab == "focus" then render() end end)
