@@ -1274,7 +1274,13 @@ local function runSmartOcr()
       elif printf '%s\n' "$langs" | grep -qx 'spa'; then
         lang_arg="spa"
       fi
-      out=$(grim -g "$region" - | tesseract stdin stdout -l "$lang_arg" --psm 6 2>/dev/null) || exit 2
+      tmp_png=$(mktemp --suffix=.png /tmp/nux-ocr-XXXXXX)
+      trap 'rm -f "$tmp_png"' EXIT
+      grim -g "$region" "$tmp_png" 2>/dev/null || exit 2
+      out=$(OMP_THREAD_LIMIT=1 timeout 20 tesseract "$tmp_png" stdout -l "$lang_arg" --psm 6 2>/dev/null)
+      trc=$?
+      if [ "$trc" -eq 124 ]; then exit 124; fi
+      if [ "$trc" -ne 0 ]; then exit 2; fi
       clean=$(printf '%s' "$out" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
       if [ -z "$clean" ]; then exit 3; fi
       printf '%s' "$clean" | wl-copy
@@ -1289,6 +1295,8 @@ local function runSmartOcr()
         bumpNotchCmd("notify:OCR copiado")
       elseif res.exitCode == 3 then
         noctalia.notify("Nux · Smart OCR", "No se detectó texto en la selección.")
+      elseif res.exitCode == 124 then
+        noctalia.notifyError("Nux · Smart OCR", "Tesseract tardó demasiado (timeout 20s). Prueba con un área más pequeña.")
       elseif res.exitCode == 44 then
         checkDeps("ocr", false)
       else
