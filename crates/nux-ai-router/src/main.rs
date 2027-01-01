@@ -96,7 +96,7 @@ fn execute_local_tool(name: &str, args: &Value) -> String {
     let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
     match name {
         "log_water" => {
-            let ml = args["amount_ml"].as_i64().unwrap_or(250);
+            let ml = args["amount_ml"].as_i64().unwrap_or(250).clamp(1, 5000);
             let _ = Command::new("noctalia")
                 .args([
                     "msg", "plugin", "programadorisgod/nux:nux-service",
@@ -106,7 +106,7 @@ fn execute_local_tool(name: &str, args: &Value) -> String {
             format!("Agua registrada: +{ml} ml")
         }
         "start_pomodoro" => {
-            let mins = args["minutes"].as_i64().unwrap_or(25);
+            let mins = args["minutes"].as_i64().unwrap_or(25).clamp(1, 180);
             let _ = Command::new("noctalia")
                 .args([
                     "msg", "plugin", "programadorisgod/nux:nux-service",
@@ -117,6 +117,9 @@ fn execute_local_tool(name: &str, args: &Value) -> String {
         }
         "add_todo" => {
             let task = args["task"].as_str().unwrap_or("").trim();
+            if task.is_empty() {
+                return "Tarea vacía ignorada.".to_string();
+            }
             let _ = Command::new("noctalia")
                 .args([
                     "msg", "plugin", "programadorisgod/nux:nux-service",

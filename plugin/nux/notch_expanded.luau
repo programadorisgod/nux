@@ -115,8 +115,26 @@ local function getRuntimeDir() return noctalia.getenv("XDG_RUNTIME_DIR") or "/tm
 
 local function trunc(s, maxLen)
   local str = tostring(s or ""):gsub("[\r\n]+", " ")
+  if utf8 and utf8.len and utf8.offset then
+    local n = utf8.len(str)
+    if n then
+      if n <= maxLen then return str end
+      local cut = utf8.offset(str, math.max(1, maxLen))
+      if cut then return str:sub(1, cut - 1) .. "…" end
+    end
+  end
   if #str <= maxLen then return str end
   return str:sub(1, math.max(1, maxLen - 1)) .. "…"
+end
+
+local function utf8Slice(str, startChar, endChar)
+  if utf8 and utf8.len and utf8.offset then
+    local b1 = utf8.offset(str, startChar)
+    if not b1 then return "" end
+    local b2 = utf8.offset(str, endChar + 1)
+    return b2 and str:sub(b1, b2 - 1) or str:sub(b1)
+  end
+  return str:sub(startChar, endChar)
 end
 
 local function fmtLiters(ml)
@@ -307,27 +325,89 @@ local function deleteSecretKey()
   end)
 end
 
+local function safeEvalMath(expr)
+  local s = (expr or ""):gsub("%s+", ""):gsub("=$", "")
+  if s == "" or #s > 96 or not s:match("^[%d%+%-%*/%(%)%.%^]+$") then return nil end
+  local pos = 1
+  local parseExpr
+  local function peek() return s:sub(pos, pos) end
+  local function parseNum()
+    local a, b = s:find("^%d*%.?%d+", pos)
+    if not a then return nil end
+    local num = tonumber(s:sub(a, b))
+    if not num then return nil end
+    pos = b + 1
+    return num
+  end
+  local function parsePrimary()
+    if peek() == "(" then
+      pos += 1
+      local v = parseExpr()
+      if not v or peek() ~= ")" then return nil end
+      pos += 1
+      return v
+    end
+    return parseNum()
+  end
+  local function parseUnary()
+    local ch = peek()
+    if ch == "+" then pos += 1; return parseUnary()
+    elseif ch == "-" then pos += 1; local v = parseUnary(); return v and -v or nil end
+    return parsePrimary()
+  end
+  local function parsePow()
+    local base = parseUnary()
+    if not base then return nil end
+    if peek() == "^" then
+      pos += 1
+      local exp = parsePow()
+      if not exp or math.abs(exp) > 100 then return nil end
+      return base ^ exp
+    end
+    return base
+  end
+  local function parseTerm()
+    local left = parsePow()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "*" then pos += 1; local r = parsePow(); if not r then return nil end; left *= r
+      elseif ch == "/" then pos += 1; local r = parsePow(); if not r or r == 0 then return nil end; left /= r
+      else break end
+    end
+    return left
+  end
+  parseExpr = function()
+    local left = parseTerm()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "+" then pos += 1; local r = parseTerm(); if not r then return nil end; left += r
+      elseif ch == "-" then pos += 1; local r = parseTerm(); if not r then return nil end; left -= r
+      else break end
+    end
+    return left
+  end
+  local res = parseExpr()
+  if not res or pos <= #s or res ~= res or math.abs(res) == math.huge then return nil end
+  return res
+end
+
 local function evalQuick(input)
   local q = noctalia.string.trim(input or "")
   if q == "" then return nil end
   local amountStr, fromCur, toCur = q:match("^([%d%.]+)%s*([a-zA-Z]+)%s+to%s+([a-zA-Z]+)%s*=?$")
   if amountStr then
+    local amt = tonumber(amountStr)
     local raw = noctalia.state.get("fx_json")
     local fx = raw and noctalia.json.decode(raw)
-    if fx and fx.rates and fx.rates[fromCur:upper()] and fx.rates[toCur:upper()] then
-      local amt = tonumber(amountStr)
+    if amt and fx and fx.rates and fx.rates[fromCur:upper()] and fx.rates[toCur:upper()] then
       local res = (amt / fx.rates[fromCur:upper()]) * fx.rates[toCur:upper()]
       return string.format("%.2f %s = %.2f %s", amt, fromCur:upper(), res, toCur:upper()), "fx-cache"
     end
   end
-  local clean = q:gsub("=%s*$", "")
-  if clean:match("^[%d%s%+%-%*/%(%)%.%^]+$") then
-    local fn = load("return " .. clean)
-    if fn then
-      local ok, val = pcall(fn)
-      if ok and type(val) == "number" and val == val then return "= " .. tostring(val), "quick-math" end
-    end
-  end
+  local val = safeEvalMath(q)
+  if val then return "= " .. tostring(val), "quick-math" end
   return nil
 end
 
@@ -1797,9 +1877,10 @@ local function renderAsk()
   local chunkSize = 105
   local displayOut = aiHasReply and tostring(aiOutput or "") or L("Ej: 'registra 500ml', '100usd to cop=' o pregunta libre.", "Try: 'log 500ml', '100usd to cop=' or ask anything.")
   local cleanOut = displayOut:gsub("[\r\n]+", " ")
-  local maxPage = math.max(1, math.ceil(#cleanOut / chunkSize))
+  local totalChars = (utf8 and utf8.len and utf8.len(cleanOut)) or #cleanOut
+  local maxPage = math.max(1, math.ceil(totalChars / chunkSize))
   if askPage > maxPage then askPage = maxPage end
-  local slice = cleanOut:sub((askPage - 1) * chunkSize + 1, askPage * chunkSize)
+  local slice = utf8Slice(cleanOut, (askPage - 1) * chunkSize + 1, askPage * chunkSize)
 
   return ui.column({ gap = 4, flexGrow = 1 }, {
     ui.row({ gap = 4, align = "center", height = 20 }, {
@@ -1898,6 +1979,7 @@ local function renderSettings()
     local sz = tostring(noctalia.state.get("cfg_notch_size") or "medium")
     local glass = noctalia.state.get("cfg_notch_glass") == true
     local mascot = noctalia.state.get("cfg_mascot") == true
+    local sysNotifOn = noctalia.state.get("cfg_sys_notif_enabled") ~= false
     local lang = tostring(noctalia.state.get("cfg_lang") or "es")
     local depsSt = tostring(noctalia.state.get("deps_status") or "")
     return ui.column({ key = "cfg-body-notch", gap = 6, flexGrow = 1 }, {
@@ -1914,8 +1996,8 @@ local function renderSettings()
       ui.row({ key = "cfg-n-opts", gap = 4, align = "center", height = 19 }, {
         miniPill("n-glass", glass and "Glass: ON" or "Glass: OFF", glass, function() setPref("notch_glass", glass and "false" or "true") end, { h = 18, padH = 7 }),
         miniPill("n-masc", mascot and L("Masc.: ON", "Mascot: ON") or L("Masc.: OFF", "Mascot: OFF"), mascot, function() setPref("enable_mascot", mascot and "false" or "true") end, { h = 18, padH = 7 }),
+        miniPill("n-notif", sysNotifOn and L("Notis: ON", "Notifs: ON") or L("Notis: OFF", "Notifs: OFF"), sysNotifOn, function() sendService("sys-notif-toggle", "") end, { h = 18, padH = 7, tooltip = L("Notificaciones del sistema en el notch (sin toasts duplicados)", "System notifications in notch (hides floating toasts)") }),
         miniPill("n-deps", "Deps", false, function() sendService("deps-check", "all") end, { h = 18, padH = 7, glyph = "package", glyphSize = 9, tooltip = L("Verificar dependencias", "Check dependencies") }),
-        miniPill("n-widg", "Widgets", false, function() activeTab = "widgets"; triggerTabAnim(); render() end, { h = 18, padH = 7 }),
       }),
       depsSt ~= "" and ui.label({ text = trunc(depsSt, 52), fontSize = 8, color = depsSt:find("OK") and "#4ade80" or "#fbbf24" }) or ui.box({ width = 1, height = 1 }),
     })
@@ -2032,6 +2114,7 @@ noctalia.state.watch("battery_json", function() if activeTab == "widgets" then r
 noctalia.state.watch("cfg_notch_size", function() render() end)
 noctalia.state.watch("cfg_notch_glass", function() render() end)
 noctalia.state.watch("cfg_mascot", function() render() end)
+noctalia.state.watch("cfg_sys_notif_enabled", function() if activeTab == "settings" then render() end end)
 noctalia.state.watch("cfg_widget_a", function() if activeTab == "widgets" then render() end end)
 noctalia.state.watch("cfg_widget_b", function() if activeTab == "widgets" then render() end end)
 noctalia.state.watch("cfg_water_bottle", function() if activeTab == "water" or activeTab == "settings" then render() end end)

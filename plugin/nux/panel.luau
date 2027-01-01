@@ -48,6 +48,74 @@ local function refreshClip(query)
   end)
 end
 
+local function safeEvalMath(expr)
+  local s = (expr or ""):gsub("%s+", ""):gsub("=$", "")
+  if s == "" or #s > 96 or not s:match("^[%d%+%-%*/%(%)%.%^]+$") then return nil end
+  local pos = 1
+  local parseExpr
+  local function peek() return s:sub(pos, pos) end
+  local function parseNum()
+    local a, b = s:find("^%d*%.?%d+", pos)
+    if not a then return nil end
+    local num = tonumber(s:sub(a, b))
+    if not num then return nil end
+    pos = b + 1
+    return num
+  end
+  local function parsePrimary()
+    if peek() == "(" then
+      pos += 1
+      local v = parseExpr()
+      if not v or peek() ~= ")" then return nil end
+      pos += 1
+      return v
+    end
+    return parseNum()
+  end
+  local function parseUnary()
+    local ch = peek()
+    if ch == "+" then pos += 1; return parseUnary()
+    elseif ch == "-" then pos += 1; local v = parseUnary(); return v and -v or nil end
+    return parsePrimary()
+  end
+  local function parsePow()
+    local base = parseUnary()
+    if not base then return nil end
+    if peek() == "^" then
+      pos += 1
+      local exp = parsePow()
+      if not exp or math.abs(exp) > 100 then return nil end
+      return base ^ exp
+    end
+    return base
+  end
+  local function parseTerm()
+    local left = parsePow()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "*" then pos += 1; local r = parsePow(); if not r then return nil end; left *= r
+      elseif ch == "/" then pos += 1; local r = parsePow(); if not r or r == 0 then return nil end; left /= r
+      else break end
+    end
+    return left
+  end
+  parseExpr = function()
+    local left = parseTerm()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "+" then pos += 1; local r = parseTerm(); if not r then return nil end; left += r
+      elseif ch == "-" then pos += 1; local r = parseTerm(); if not r then return nil end; left -= r
+      else break end
+    end
+    return left
+  end
+  local res = parseExpr()
+  if not res or pos <= #s or res ~= res or math.abs(res) == math.huge then return nil end
+  return res
+end
+
 local function evalQuick(input)
   local q = noctalia.string.trim(input or "")
   if q == "" then
@@ -55,23 +123,17 @@ local function evalQuick(input)
   end
   local amountStr, fromCur, toCur = q:match("^([%d%.]+)%s*([a-zA-Z]+)%s+to%s+([a-zA-Z]+)%s*=?$")
   if amountStr then
+    local amt = tonumber(amountStr)
     local raw = noctalia.state.get("fx_json")
     local fx = raw and noctalia.json.decode(raw)
-    if fx and fx.rates and fx.rates[fromCur:upper()] and fx.rates[toCur:upper()] then
-      local amt = tonumber(amountStr)
+    if amt and fx and fx.rates and fx.rates[fromCur:upper()] and fx.rates[toCur:upper()] then
       local res = (amt / fx.rates[fromCur:upper()]) * fx.rates[toCur:upper()]
       return string.format("%.2f %s = %.2f %s", amt, fromCur:upper(), res, toCur:upper()), "fx-cache"
     end
   end
-  local clean = q:gsub("=%s*$", "")
-  if clean:match("^[%d%s%+%-%*/%(%)%.%^]+$") then
-    local fn = load("return " .. clean)
-    if fn then
-      local ok, val = pcall(fn)
-      if ok and type(val) == "number" and val == val then
-        return "= " .. tostring(val), "quick-math"
-      end
-    end
+  local val = safeEvalMath(q)
+  if val then
+    return "= " .. tostring(val), "quick-math"
   end
   return nil
 end

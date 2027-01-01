@@ -61,5 +61,11 @@
   "settings.ui_lang.label": "Idioma de Nux (es/en)",
   "settings.ui_lang.description": "Idioma de las vistas y alertas de hidratación: es o en.",
   "settings.notch_collapse_delay_ms.label": "Retardo de cierre al salir (ms)",
-  "settings.notch_collapse_delay_ms.description": "Tiempo de espera antes de colapsar el notch cuando sale el puntero."
+  "settings.notch_collapse_delay_ms.description": "Tiempo de espera antes de colapsar el notch cuando sale el puntero.",
+  "settings.sys_notif_enabled.label": "Notificaciones del sistema en el notch",
+  "settings.sys_notif_enabled.description": "Muestra las notificaciones D-Bus inline en el notch de Nux.",
+  "settings.sys_notif_hide_native.label": "Ocultar toasts flotantes de Noctalia",
+  "settings.sys_notif_hide_native.description": "Activa DND en Noctalia para evitar toasts duplicados (mantiene el historial en la campana).",
+  "settings.sys_notif_timeout_sec.label": "Duración de notificación (s)",
+  "settings.sys_notif_timeout_sec.description": "Segundos antes de ocultar notificaciones normales o bajas (las críticas quedan fijas)."
 }

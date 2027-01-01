@@ -2,6 +2,7 @@
 backups/
 *.bak
 *.bak.*
+*.local
 
 # Secretos y claves API
 secrets.env
@@ -10,17 +11,25 @@ secrets.env
 credentials.json
 token.json
 
-# Datos locales y modelos
+# Datos locales de usuario y modelos
 history.db
 history.db-wal
 history.db-shm
 blobs/
 *.cact
 water-history.json
+water.json
+todos.json
+notes.json
+notes/
+shelf.json
+ui-prefs.json
+focus-history.json
+weather-cache.json
+fx-cache.json
 gcal-cache.json
 cache/
 
 # Builds de Rust y binarios descargados
-crates/nux-clip/target/
-crates/nux-ai-router/target/
+crates/*/target/
 crates/nux-ai-router/vendor/

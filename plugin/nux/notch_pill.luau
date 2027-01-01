@@ -7,6 +7,14 @@ local notifLeftMs = 0
 
 local function trunc(s, maxLen)
   local str = tostring(s or ""):gsub("[\r\n]+", " ")
+  if utf8 and utf8.len and utf8.offset then
+    local n = utf8.len(str)
+    if n then
+      if n <= maxLen then return str end
+      local cut = utf8.offset(str, math.max(1, maxLen))
+      if cut then return str:sub(1, cut - 1) .. "…" end
+    end
+  end
   if #str <= maxLen then return str end
   return str:sub(1, math.max(1, maxLen - 1)) .. "…"
 end

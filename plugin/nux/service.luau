@@ -33,6 +33,19 @@ local function todayKey()
   return os.date("%Y-%m-%d")
 end
 
+local function utf8Clip(str, maxChars)
+  local s = tostring(str or "")
+  if utf8 and utf8.len and utf8.offset then
+    local n = utf8.len(s)
+    if n and n > maxChars then
+      local cut = utf8.offset(s, maxChars + 1)
+      if cut then return s:sub(1, cut - 1) end
+    end
+    return s
+  end
+  return s:sub(1, maxChars)
+end
+
 local function ensureDir()
   noctalia.mkdirAll(STATE_DIR)
 end
@@ -121,6 +134,9 @@ local function publishPrefs()
   noctalia.state.set("cfg_posture_enabled", prefVal("posture_reminders_enabled", true) ~= false)
   noctalia.state.set("cfg_posture_interval", math.max(5, tonumber(prefVal("posture_interval_min", 30)) or 30))
   noctalia.state.set("cfg_posture_only_focus", prefVal("posture_only_during_focus", false) == true)
+  noctalia.state.set("cfg_sys_notif_enabled", prefVal("sys_notif_enabled", true) ~= false)
+  noctalia.state.set("cfg_sys_notif_hide_native", prefVal("sys_notif_hide_native", true) ~= false)
+  noctalia.state.set("cfg_sys_notif_timeout", math.max(3, math.min(15, tonumber(prefVal("sys_notif_timeout_sec", 5)) or 5)))
 end
 
 local function setPref(key, rawVal)
@@ -168,9 +184,46 @@ end
 local alertVisible = false
 local hiddenByFullscreen = false
 local expandedOpen = false
+local alertMode = ""
+local sysNotifQueue = {}
+local sysNotifCurrent = nil
+local sysNotifExpiresAt = 0
+
+local function sysNotifEnabled()
+  return prefVal("sys_notif_enabled", true) ~= false
+end
+
+local function sysNotifHideNative()
+  return prefVal("sys_notif_hide_native", true) ~= false
+end
+
+local function sysNotifTimeoutSec()
+  return math.max(3, math.min(15, tonumber(prefVal("sys_notif_timeout_sec", 5)) or 5))
+end
+
+local function syncNativeNotifSuppression()
+  local wantDnd = sysNotifEnabled() and sysNotifHideNative()
+  noctalia.runAsync({ "noctalia", "msg", "notification-dnd-set", wantDnd and "true" or "false" })
+end
+
+local function publishSysNotif()
+  if not sysNotifCurrent then
+    setStateIfChanged("sys_notif_json", "{}")
+    return
+  end
+  local out = {
+    app = tostring(sysNotifCurrent.app or ""),
+    summary = tostring(sysNotifCurrent.summary or ""),
+    body = tostring(sysNotifCurrent.body or ""),
+    urgency = tonumber(sysNotifCurrent.urgency) or 1,
+    queue_len = #sysNotifQueue,
+  }
+  setStateIfChanged("sys_notif_json", noctalia.json.encode(out) or "{}")
+end
 
 local function showWaterAlert(mode)
   if hiddenByFullscreen then return end
+  alertMode = mode
   setStateIfChanged("water_alert_mode", mode)
   alertVisible = true
   setStateIfChanged("water_alert_visible", true)
@@ -180,14 +233,76 @@ local function showWaterAlert(mode)
   end
 end
 
+local function showNextSysNotif()
+  if #sysNotifQueue == 0 or not sysNotifEnabled() or hiddenByFullscreen then return false end
+  sysNotifCurrent = table.remove(sysNotifQueue, 1)
+  local urg = tonumber(sysNotifCurrent.urgency) or 1
+  sysNotifExpiresAt = (urg >= 2) and 0 or (os.time() + sysNotifTimeoutSec())
+  publishSysNotif()
+  showWaterAlert("sys-notif")
+  return true
+end
+
 local function hideWaterAlert()
   if not alertVisible then return end
+  local wasSys = (alertMode == "sys-notif")
   alertVisible = false
+  alertMode = ""
+  if wasSys then
+    sysNotifCurrent = nil
+    sysNotifExpiresAt = 0
+  end
   setStateIfChanged("water_alert_visible", false)
+  if #sysNotifQueue > 0 and sysNotifEnabled() and not hiddenByFullscreen and not expandedOpen then
+    showNextSysNotif()
+    return
+  end
+  publishSysNotif()
   noctalia.layer.hide("notch_alert")
   if not expandedOpen and not hiddenByFullscreen then
     noctalia.layer.show("notch_pill")
   end
+end
+
+local function enqueueSysNotif(item)
+  if not sysNotifEnabled() then return end
+  local app = tostring(item.app or "")
+  local summary = tostring(item.summary or "")
+  local body = tostring(item.body or "")
+  local urg = math.max(0, math.min(2, tonumber(item.urgency) or 1))
+  if summary == "" and body == "" then return end
+  local entry = {
+    app = app,
+    summary = summary,
+    body = body,
+    urgency = urg,
+  }
+  -- Deduplicate if identical notification is currently showing
+  if alertVisible and alertMode == "sys-notif" and sysNotifCurrent and sysNotifCurrent.app == app and sysNotifCurrent.summary == summary then
+    sysNotifCurrent.body = body
+    sysNotifCurrent.urgency = urg
+    sysNotifExpiresAt = (urg >= 2) and 0 or (os.time() + sysNotifTimeoutSec())
+    publishSysNotif()
+    return
+  end
+  -- If any alert is already active (posture/water/pomo/sys-notif) or fullscreen, queue FIFO
+  if alertVisible or hiddenByFullscreen then
+    for _, q in sysNotifQueue do
+      if q.app == app and q.summary == summary then
+        q.body = body
+        q.urgency = urg
+        publishSysNotif()
+        return
+      end
+    end
+    if #sysNotifQueue < 8 then
+      table.insert(sysNotifQueue, entry)
+    end
+    publishSysNotif()
+    return
+  end
+  table.insert(sysNotifQueue, entry)
+  showNextSysNotif()
 end
 
 local water = loadJson(WATER_FILE, {
@@ -378,7 +493,7 @@ end
 local todos = loadJson(TODO_FILE, {})
 
 local function publishTodos()
-  noctalia.state.set("todos_json", noctalia.json.encode(todos) or "[]")
+  setStateIfChanged("todos_json", noctalia.json.encode(todos) or "[]")
 end
 
 local function addTodo(text, dueDate)
@@ -443,7 +558,7 @@ end
 
 local function publishNotes()
   sortNotes()
-  noctalia.state.set("notes_json", noctalia.json.encode(notes) or "[]")
+  setStateIfChanged("notes_json", noctalia.json.encode(notes) or "[]")
 end
 
 local function addNote(rawTitle, rawBody)
@@ -452,7 +567,7 @@ local function addNote(rawTitle, rawBody)
   if title == "" and body == "" then return nil end
   if title == "" then
     local firstLine, rest = body:match("^([^\r\n]+)\r?\n?(.*)$")
-    title = (firstLine or body):sub(1, 60)
+    title = utf8Clip(firstLine or body, 60)
     if rest and rest ~= "" then body = noctalia.string.trim(rest) end
   end
   local newId = tostring(os.time()) .. "-" .. tostring(math.random(100, 999))
@@ -473,7 +588,7 @@ local function updateNote(id, rawTitle, rawBody)
   local cleanTitle = noctalia.string.trim(rawTitle or "")
   local cleanBody = noctalia.string.trim(rawBody or "")
   if cleanTitle == "" and cleanBody == "" then return end
-  if cleanTitle == "" then cleanTitle = cleanBody:sub(1, 60) end
+  if cleanTitle == "" then cleanTitle = utf8Clip(cleanBody, 60) end
   for _, item in notes do
     if item.id == id then
       item.title = cleanTitle
@@ -545,7 +660,7 @@ end
 local shelf = loadJson(SHELF_FILE, {})
 
 local function publishShelf()
-  noctalia.state.set("shelf_json", noctalia.json.encode(shelf) or "[]")
+  setStateIfChanged("shelf_json", noctalia.json.encode(shelf) or "[]")
 end
 
 local function humanSize(bytes)
@@ -763,7 +878,7 @@ end
 
 local function pollMedia(force)
   local now = os.time()
-  local interval = expandedOpen and 2 or 5
+  local interval = expandedOpen and 2 or 10
   if not force and (now - lastMediaPoll) < interval then
     return
   end
@@ -772,9 +887,22 @@ local function pollMedia(force)
 import json, subprocess, re
 def sh(args):
     try:
-        return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL).strip()
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL).decode("utf-8", "replace").strip()
     except Exception:
         return ""
+def prop_json(p, prop):
+    raw = sh(["busctl", "--user", "--json=short", "get-property", p, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", prop])
+    try:
+        return json.loads(raw).get("data") if raw else None
+    except Exception:
+        return None
+def unwrap(meta, key, default=""):
+    v = meta.get(key) if isinstance(meta, dict) else None
+    if isinstance(v, dict) and "data" in v:
+        v = v["data"]
+    if isinstance(v, list):
+        return v[0] if v else default
+    return v if v is not None else default
 vol_raw = sh(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
 vm = re.search(r"([0-9.]+)", vol_raw)
 vol_pct = int(round(float(vm.group(1)) * 100)) if vm else 0
@@ -782,36 +910,43 @@ vol_muted = "MUTED" in vol_raw
 lst = sh(["busctl", "--user", "list", "--no-legend"])
 players = [l.split()[0] for l in lst.splitlines() if l.startswith("org.mpris.MediaPlayer2.")]
 if not players:
-    print(json.dumps({"playing": False, "title": "", "artist": "", "player": "", "pos_s": 0, "len_s": 0, "vol": vol_pct, "muted": vol_muted}))
+    print(json.dumps({"playing": False, "title": "", "artist": "", "player": "", "pos_s": 0, "len_s": 0, "vol": vol_pct, "muted": vol_muted}, ensure_ascii=False))
     raise SystemExit(0)
 p = players[0]
-st = sh(["busctl", "--user", "get-property", p, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "PlaybackStatus"])
-md = sh(["busctl", "--user", "get-property", p, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Metadata"])
-pos_raw = sh(["busctl", "--user", "get-property", p, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Position"])
-title_m = re.search(r"\"xesam:title\"\s+s\s+\"([^\"]*)\"", md)
-art_m = re.search(r"\"xesam:artist\"\s+as\s+\d+\s+\"([^\"]*)\"", md)
-len_m = re.search(r"\"mpris:length\"\s+[xt]\s+(\d+)", md)
-pos_m = re.search(r"[xt]\s+(\d+)", pos_raw)
+st = prop_json(p, "PlaybackStatus") or ""
+md = prop_json(p, "Metadata") or {}
+pos_raw = prop_json(p, "Position") or 0
+title = str(unwrap(md, "xesam:title", ""))
+artist = str(unwrap(md, "xesam:artist", ""))
+length_us = unwrap(md, "mpris:length", 0)
+try:
+    len_s = int(length_us) // 1000000
+except Exception:
+    len_s = 0
+try:
+    pos_s = int(pos_raw) // 1000000
+except Exception:
+    pos_s = 0
 print(json.dumps({
-    "playing": "Playing" in st,
-    "title": title_m.group(1) if title_m else "",
-    "artist": art_m.group(1) if art_m else "",
+    "playing": st == "Playing",
+    "title": title,
+    "artist": artist,
     "player": p.split(".")[3] if len(p.split(".")) > 3 else "player",
-    "pos_s": int(pos_m.group(1)) // 1000000 if pos_m else 0,
-    "len_s": int(len_m.group(1)) // 1000000 if len_m else 0,
+    "pos_s": max(0, pos_s),
+    "len_s": max(0, len_s),
     "vol": vol_pct,
     "muted": vol_muted,
-}))
+}, ensure_ascii=False))
 ']]
   noctalia.runAsync({ "sh", "-c", cmd }, function(res)
     if res.exitCode == 0 and res.stdout ~= "" then
       local parsed = noctalia.json.decode(res.stdout)
       if parsed then
-        noctalia.state.set("media_json", noctalia.json.encode(parsed) or "{}")
+        setStateIfChanged("media_json", noctalia.json.encode(parsed) or "{}")
         if parsed.playing and parsed.title and parsed.title ~= "" then
           fetchLyrics(parsed.artist or "", parsed.title)
           if #syncedLines > 0 then
-            noctalia.state.set("media_lyric", lyricForPosition(tonumber(parsed.pos_s) or 0))
+            setStateIfChanged("media_lyric", lyricForPosition(tonumber(parsed.pos_s) or 0))
           end
         end
       end
@@ -837,7 +972,7 @@ local function pollBattery()
     printf '{"present":false,"pct":100,"status":"AC"}\n'
   ]] }, function(res)
     if res.exitCode == 0 and res.stdout ~= "" then
-      noctalia.state.set("battery_json", noctalia.string.trim(res.stdout))
+      setStateIfChanged("battery_json", noctalia.string.trim(res.stdout))
     end
   end)
 end
@@ -972,7 +1107,7 @@ end
 local lastFsPoll = 0
 local function pollFullscreen()
   local now = os.time()
-  if (now - lastFsPoll) < 3 then return end
+  if (now - lastFsPoll) < 5 then return end
   lastFsPoll = now
   if prefVal("hide_on_fullscreen", true) == false then
     if hiddenByFullscreen then
@@ -1056,7 +1191,7 @@ local prevCpuTot, prevCpuIdle = 0, 0
 
 pollSystem = function(force)
   local now = os.time()
-  local interval = expandedOpen and 3 or 30
+  local interval = expandedOpen and 3 or 60
   if not force and (now - lastSysPoll) < interval then return end
   lastSysPoll = now
   noctalia.runAsync({ "bash", "-c", [[
@@ -1126,7 +1261,7 @@ local gcalEvents = {}
 local lastGcalFetch = 0
 
 local function publishGcalCache()
-  noctalia.state.set("gcal_events_json", noctalia.json.encode(gcalEvents) or "[]")
+  setStateIfChanged("gcal_events_json", noctalia.json.encode(gcalEvents) or "[]")
 end
 
 local function unescapeIcs(s)
@@ -1317,6 +1452,7 @@ local function boot()
   publishShelf()
   publishFocusHist()
   publishPomo()
+  syncNativeNotifSuppression()
   local cw = loadJson(WEATHER_CACHE, nil)
   if cw then noctalia.state.set("weather_json", noctalia.json.encode(cw) or "{}") end
   local cf = loadJson(FX_CACHE, nil)
@@ -1385,6 +1521,11 @@ function update()
         end
         publishPomo()
       end
+    end
+
+    -- Auto-cierre para notificaciones del sistema no críticas (cola FIFO)
+    if alertVisible and alertMode == "sys-notif" and sysNotifExpiresAt > 0 and now >= sysNotifExpiresAt then
+      hideWaterAlert()
     end
 
     -- Motor automático de postura (persistente hasta pulsar Listo/Luego)
@@ -1550,7 +1691,13 @@ function onIpc(event, payload)
   elseif event == "water-test-notify" then sendWaterReminder(true)
   elseif event == "pref-set" then
     local k, v = tostring(payload or ""):match("^([^=]+)=(.*)$")
-    if k and v then setPref(k, v); publishWater() end
+    if k and v then
+      setPref(k, v)
+      publishWater()
+      if k == "sys_notif_enabled" or k == "sys_notif_hide_native" then
+        syncNativeNotifSuppression()
+      end
+    end
   elseif event == "pomo-start" then
     local mins = tonumber(payload)
     if mins and mins > 0 then setPomoMinutes(mins, "focus")
@@ -1580,6 +1727,23 @@ function onIpc(event, payload)
     publishPomo()
   elseif event == "pomo-alert-test" then
     showWaterAlert(tostring(payload or "") ~= "" and tostring(payload) or "pomo-break")
+  elseif event == "sys-notif" then
+    local parsed = noctalia.json.decode(tostring(payload or ""))
+    if type(parsed) == "table" then enqueueSysNotif(parsed) end
+  elseif event == "sys-notif-dismiss" then
+    hideWaterAlert()
+  elseif event == "sys-notif-toggle" then
+    local nextVal = not sysNotifEnabled()
+    setPref("sys_notif_enabled", nextVal and "true" or "false")
+    syncNativeNotifSuppression()
+  elseif event == "sys-notif-test" then
+    local urg = tonumber(payload) or 1
+    enqueueSysNotif({
+      app = (urg >= 2) and "Sistema" or "Discord",
+      summary = (urg >= 2) and "Alerta crítica" or "Mensaje nuevo",
+      body = (urg >= 2) and "Requiere tu confirmación" or "Hola desde el notch de Nux",
+      urgency = urg,
+    })
   elseif event == "posture-toggle" then
     setPref("posture_reminders_enabled", postureEnabled() and "false" or "true")
   elseif event == "posture-ack" then
@@ -1625,7 +1789,7 @@ function onIpc(event, payload)
     local txt = noctalia.string.trim(noctalia.clipboardText() or "")
     if txt ~= "" then
       local first, rest = txt:match("^([^\r\n]+)\r?\n?(.*)$")
-      local title = (first or txt):sub(1, 60)
+      local title = utf8Clip(first or txt, 60)
       addNote(title, rest or "")
       openExpanded("notes", true)
     else

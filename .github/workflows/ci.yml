@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  rust-tests:
+    name: Rust tests (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [ nux-clip, nux-notifd, nux-ai-router ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run unit tests
+        run: cargo test --manifest-path crates/${{ matrix.crate }}/Cargo.toml
+
+  scripts-and-i18n:
+    name: Shell syntax & translation JSON
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check bash syntax
+        run: bash -n install.sh scripts/*.sh
+      - name: Validate translation JSON files
+        run: |
+          python3 -c '
+          import json, glob
+          for path in sorted(glob.glob("plugin/nux/translations/*.json")):
+              with open(path, encoding="utf-8") as f:
+                  json.load(f)
+              print("OK:", path)
+          '

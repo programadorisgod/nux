@@ -145,6 +145,29 @@ description_key = "settings.posture_only_during_focus.description"
 default = false
 
 [[setting]]
+key = "sys_notif_enabled"
+type = "bool"
+label_key = "settings.sys_notif_enabled.label"
+description_key = "settings.sys_notif_enabled.description"
+default = true
+
+[[setting]]
+key = "sys_notif_hide_native"
+type = "bool"
+label_key = "settings.sys_notif_hide_native.label"
+description_key = "settings.sys_notif_hide_native.description"
+default = true
+
+[[setting]]
+key = "sys_notif_timeout_sec"
+type = "int"
+label_key = "settings.sys_notif_timeout_sec.label"
+description_key = "settings.sys_notif_timeout_sec.description"
+default = 5
+min = 3
+max = 15
+
+[[setting]]
 key = "latitude"
 type = "string"
 label_key = "settings.latitude.label"

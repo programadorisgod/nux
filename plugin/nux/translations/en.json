@@ -61,5 +61,11 @@
   "settings.ui_lang.label": "Nux language (es/en)",
   "settings.ui_lang.description": "UI and hydration alert language: es or en.",
   "settings.notch_collapse_delay_ms.label": "Hover collapse delay (ms)",
-  "settings.notch_collapse_delay_ms.description": "Grace delay before collapsing the notch after the pointer leaves."
+  "settings.notch_collapse_delay_ms.description": "Grace delay before collapsing the notch after the pointer leaves.",
+  "settings.sys_notif_enabled.label": "System notifications in notch",
+  "settings.sys_notif_enabled.description": "Shows D-Bus system notifications inline inside the Nux notch.",
+  "settings.sys_notif_hide_native.label": "Hide Noctalia floating toasts",
+  "settings.sys_notif_hide_native.description": "Enables Noctalia DND to avoid duplicate floating toasts while keeping bell history.",
+  "settings.sys_notif_timeout_sec.label": "Notification timeout (s)",
+  "settings.sys_notif_timeout_sec.description": "Seconds before auto-dismissing low/normal notifications (critical stays pinned)."
 }

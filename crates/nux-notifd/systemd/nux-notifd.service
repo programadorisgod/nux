@@ -1,0 +1,13 @@
+[Unit]
+Description=nux-notifd - Monitor pasivo D-Bus de notificaciones para Nux (Rust)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/nux-notifd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

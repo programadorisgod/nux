@@ -54,8 +54,14 @@ install_clip() {
   run mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
   run install -m 0755 "$ROOT/crates/nux-clip/target/release/nux-clip" "$HOME/.local/bin/nux-clip"
   run install -m 0644 "$ROOT/crates/nux-clip/systemd/nux-clipd.service" "$HOME/.config/systemd/user/nux-clipd.service"
+
+  echo "==> [Nux] Compilando e instalando nux-notifd"
+  run cargo build --release --manifest-path "$ROOT/crates/nux-notifd/Cargo.toml"
+  run install -m 0755 "$ROOT/crates/nux-notifd/target/release/nux-notifd" "$HOME/.local/bin/nux-notifd"
+  run install -m 0644 "$ROOT/crates/nux-notifd/systemd/nux-notifd.service" "$HOME/.config/systemd/user/nux-notifd.service"
+
   run systemctl --user daemon-reload
-  run systemctl --user enable --now nux-clipd.service
+  run systemctl --user enable --now nux-clipd.service nux-notifd.service
 }
 
 install_plugin() {

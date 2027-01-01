@@ -6,19 +6,75 @@ local function sendService(ev, payload)
 end
 
 local function evalSimpleMath(expr)
-  local clean = expr:gsub("=%s*$", "")
-  if not clean:match("^[%d%s%+%-%*/%(%)%.%^]+$") then
+  local s = (expr or ""):gsub("%s+", ""):gsub("=$", "")
+  if s == "" or #s > 96 or not s:match("^[%d%+%-%*/%(%)%.%^]+$") then
     return nil
   end
-  local fn = load("return " .. clean)
-  if not fn then
+  local pos = 1
+  local parseExpr
+  local function peek() return s:sub(pos, pos) end
+  local function parseNum()
+    local a, b = s:find("^%d*%.?%d+", pos)
+    if not a then return nil end
+    local num = tonumber(s:sub(a, b))
+    if not num then return nil end
+    pos = b + 1
+    return num
+  end
+  local function parsePrimary()
+    if peek() == "(" then
+      pos += 1
+      local v = parseExpr()
+      if not v or peek() ~= ")" then return nil end
+      pos += 1
+      return v
+    end
+    return parseNum()
+  end
+  local function parseUnary()
+    local ch = peek()
+    if ch == "+" then pos += 1; return parseUnary()
+    elseif ch == "-" then pos += 1; local v = parseUnary(); return v and -v or nil end
+    return parsePrimary()
+  end
+  local function parsePow()
+    local base = parseUnary()
+    if not base then return nil end
+    if peek() == "^" then
+      pos += 1
+      local exp = parsePow()
+      if not exp or math.abs(exp) > 100 then return nil end
+      return base ^ exp
+    end
+    return base
+  end
+  local function parseTerm()
+    local left = parsePow()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "*" then pos += 1; local r = parsePow(); if not r then return nil end; left *= r
+      elseif ch == "/" then pos += 1; local r = parsePow(); if not r or r == 0 then return nil end; left /= r
+      else break end
+    end
+    return left
+  end
+  parseExpr = function()
+    local left = parseTerm()
+    if not left then return nil end
+    while true do
+      local ch = peek()
+      if ch == "+" then pos += 1; local r = parseTerm(); if not r then return nil end; left += r
+      elseif ch == "-" then pos += 1; local r = parseTerm(); if not r then return nil end; left -= r
+      else break end
+    end
+    return left
+  end
+  local val = parseExpr()
+  if not val or pos <= #s or val ~= val or math.abs(val) == math.huge then
     return nil
   end
-  local ok, val = pcall(fn)
-  if ok and type(val) == "number" and val == val then
-    return tostring(val)
-  end
-  return nil
+  return tostring(val)
 end
 
 local function evalCurrency(expr)

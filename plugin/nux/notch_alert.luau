@@ -145,6 +145,8 @@ function render()
   local isPomo = (mode == "pomo-break" or mode == "pomo-long" or mode == "pomo-focus")
   local isPosture = (mode == "posture")
   local isGoal = (mode == "goal")
+  local isSys = (mode == "sys-notif")
+  local isCrit = false
   if mode == "refill" then
     title = en and "Time to Refill" or "Hora de rellenar"
     sub = en and "Bottle likely empty" or "Termo vacío"
@@ -201,6 +203,50 @@ function render()
     primaryLbl = en and "Focus" or "Foco"
     primaryEv = "pomo-alert-start"
     showSnooze = true
+  elseif mode == "sys-notif" then
+    local raw = noctalia.state.get("sys_notif_json")
+    local sn = (raw and noctalia.json.decode(raw)) or {}
+    local app = tostring(sn.app or "")
+    local sum = tostring(sn.summary or "")
+    local body = tostring(sn.body or "")
+    local urg = tonumber(sn.urgency) or 1
+    local qLen = tonumber(sn.queue_len) or 0
+    isCrit = (urg >= 2)
+    local appLc = app:lower()
+    if isCrit then
+      iconName = "alert-triangle"
+    elseif appLc:find("whatsapp") or appLc:find("telegram") or appLc:find("discord") or appLc:find("signal") or appLc:find("slack") or appLc:find("chat") or appLc:find("message") then
+      iconName = "message-circle"
+    elseif appLc:find("mail") or appLc:find("thunderbird") or appLc:find("gmail") then
+      iconName = "mail"
+    elseif appLc:find("battery") or appLc:find("power") then
+      iconName = "battery"
+    elseif appLc:find("spotify") or appLc:find("vlc") or appLc:find("music") then
+      iconName = "music"
+    else
+      iconName = "bell"
+    end
+    local function utf8Trunc(str, maxChars)
+      if utf8 and utf8.len and utf8.offset then
+        local n = utf8.len(str)
+        if n and n > maxChars then
+          local cut = utf8.offset(str, maxChars)
+          if cut then return str:sub(1, cut - 1) .. "…" end
+        end
+        return str
+      end
+      return (#str > maxChars) and (str:sub(1, maxChars - 1) .. "…") or str
+    end
+    local tTxt = (sum ~= "") and sum or app
+    title = utf8Trunc(tTxt, 22)
+    local sTxt = ""
+    if app ~= "" and body ~= "" then sTxt = app .. " · " .. body
+    elseif body ~= "" then sTxt = body
+    else sTxt = app end
+    sub = utf8Trunc(sTxt, 28)
+    primaryLbl = (qLen > 0) and ("OK +" .. tostring(qLen)) or "OK"
+    primaryEv = "sys-notif-dismiss"
+    showSnooze = false
   else
     title = en and "Time to Drink" or "Hora de beber"
     sub = string.format("%s · %d ml", en and "Stay hydrated!" or "¡Hidrátate!", sip)
@@ -211,15 +257,15 @@ function render()
   end
 
   local wave = pulseActive and (0.5 - 0.5 * math.cos(pulseT * 3.1)) or 0.35
-  local accentBase = isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#38bdf8"))
-  local accentPeak = isGoal and "#bbf7d0" or (isPosture and "#ccfbf1" or (isPomo and "#ede9fe" or "#e0f2fe"))
+  local accentBase = isCrit and "#fb7185" or (isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#38bdf8")))
+  local accentPeak = isCrit and "#ffe4e6" or (isGoal and "#bbf7d0" or (isPosture and "#ccfbf1" or (isPomo and "#ede9fe" or "#e0f2fe")))
   local accent = blendHex(accentBase, accentPeak, wave * 0.65)
-  local ringBg = blendHex(isGoal and "#0c2216" or (isPosture and "#0a2422" or (isPomo and "#18102e" or "#061524")), isGoal and "#154026" or (isPosture and "#114440" or (isPomo and "#2e1b5c" or "#0d3559")), wave)
-  local innerBg = blendHex("#050910", isGoal and "#0e2b1a" or (isPosture and "#0c3330" or (isPomo and "#1f1240" or "#08223a")), wave * 0.85)
-  local outerBdr = (isGoal and "#22c55e" or (isPosture and "#14b8a6" or (isPomo and "#8b5cf6" or "#38bdf8"))) .. hexByte(48 + wave * 125)
-  local innerBdr = (isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#28b6f6"))) .. hexByte(80 + wave * 145)
-  local shellBdr = (isGoal and "#22c55e" or (isPosture and "#0d9488" or (isPomo and "#7c5cff" or "#28b6f6"))) .. hexByte(60 + wave * 60)
-  local primaryFill = isGoal and "#143522" or (isPosture and "#0e3330" or (isPomo and "#28194f" or "#0c2848"))
+  local ringBg = blendHex(isCrit and "#2c0d16" or (isGoal and "#0c2216" or (isPosture and "#0a2422" or (isPomo and "#18102e" or "#061524"))), isCrit and "#4c1122" or (isGoal and "#154026" or (isPosture and "#114440" or (isPomo and "#2e1b5c" or "#0d3559"))), wave)
+  local innerBg = blendHex("#050910", isCrit and "#3b101d" or (isGoal and "#0e2b1a" or (isPosture and "#0c3330" or (isPomo and "#1f1240" or "#08223a"))), wave * 0.85)
+  local outerBdr = (isCrit and "#f43f5e" or (isGoal and "#22c55e" or (isPosture and "#14b8a6" or (isPomo and "#8b5cf6" or "#38bdf8")))) .. hexByte(48 + wave * 125)
+  local innerBdr = (isCrit and "#fb7185" or (isGoal and "#4ade80" or (isPosture and "#2dd4bf" or (isPomo and "#a78bfa" or "#28b6f6")))) .. hexByte(80 + wave * 145)
+  local shellBdr = (isCrit and "#e11d48" or (isGoal and "#22c55e" or (isPosture and "#0d9488" or (isPomo and "#7c5cff" or "#28b6f6")))) .. hexByte(60 + wave * 60)
+  local primaryFill = isCrit and "#3b101d" or (isGoal and "#143522" or (isPosture and "#0e3330" or (isPomo and "#28194f" or "#0c2848")))
   local dropletSize = (wave > 0.68) and 12 or 11
 
   local buttons = {}
@@ -279,6 +325,7 @@ noctalia.state.watch("water_alert_visible", function(v)
   else pulseActive = false; layer.setNeedsFrameTick(false) end
 end)
 noctalia.state.watch("water_alert_mode", function() startEnterAnim(); render() end)
+noctalia.state.watch("sys_notif_json", function() render() end)
 noctalia.state.watch("posture_tip_idx", function() render() end)
 noctalia.state.watch("water_sip_calc", function() render() end)
 noctalia.state.watch("water_ml", function() render() end)
