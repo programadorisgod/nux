@@ -1261,48 +1261,8 @@ local function runSmartOcr()
       notifyMissingDeps("ocr", parsed)
       return
     end
-    noctalia.runAsync({ "bash", "-c", [=[
-      if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1 || ! command -v tesseract >/dev/null 2>&1 || ! command -v wl-copy >/dev/null 2>&1; then
-        exit 44
-      fi
-      region=$(slurp 2>/dev/null) || exit 130
-      if [ -z "$region" ]; then exit 130; fi
-      langs=$(tesseract --list-langs 2>/dev/null || true)
-      lang_arg="eng"
-      if printf '%s\n' "$langs" | grep -qx 'spa' && printf '%s\n' "$langs" | grep -qx 'eng'; then
-        lang_arg="spa+eng"
-      elif printf '%s\n' "$langs" | grep -qx 'spa'; then
-        lang_arg="spa"
-      fi
-      tmp_png=$(mktemp --suffix=.png /tmp/nux-ocr-XXXXXX)
-      trap 'rm -f "$tmp_png"' EXIT
-      grim -g "$region" "$tmp_png" 2>/dev/null || exit 2
-      out=$(OMP_THREAD_LIMIT=1 timeout 20 tesseract "$tmp_png" stdout -l "$lang_arg" --psm 6 2>/dev/null)
-      trc=$?
-      if [ "$trc" -eq 124 ]; then exit 124; fi
-      if [ "$trc" -ne 0 ]; then exit 2; fi
-      clean=$(printf '%s' "$out" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-      if [ -z "$clean" ]; then exit 3; fi
-      printf '%s' "$clean" | wl-copy
-      printf '%s' "$clean"
-    ]=] }, function(res)
-      if res.exitCode == 130 then
-        return -- usuario canceló selección en slurp con Escape
-      elseif res.exitCode == 0 then
-        local txt = noctalia.string.trim(tostring(res.stdout or "")):gsub("[\r\n]+", " ")
-        local preview = #txt > 48 and (txt:sub(1, 47) .. "…") or txt
-        noctalia.notify("Nux · Smart OCR", "Copiado: " .. preview)
-        bumpNotchCmd("notify:OCR copiado")
-      elseif res.exitCode == 3 then
-        noctalia.notify("Nux · Smart OCR", "No se detectó texto en la selección.")
-      elseif res.exitCode == 124 then
-        noctalia.notifyError("Nux · Smart OCR", "Tesseract tardó demasiado (timeout 20s). Prueba con un área más pequeña.")
-      elseif res.exitCode == 44 then
-        checkDeps("ocr", false)
-      else
-        noctalia.notifyError("Nux · Smart OCR", "Error al procesar OCR (exit " .. tostring(res.exitCode) .. ").")
-      end
-    end)
+    local ocrBin = HOME .. "/.local/bin/nux-ocr.sh"
+    noctalia.runAsync({ "setsid", "-f", ocrBin }, function() end)
   end)
 end
 

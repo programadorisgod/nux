@@ -29,6 +29,7 @@ run() {
 check_deps() {
   run mkdir -p "$HOME/.local/bin"
   run install -m 0755 "$ROOT/scripts/nux-deps.sh" "$HOME/.local/bin/nux-deps.sh"
+  run install -m 0755 "$ROOT/scripts/nux-ocr.sh" "$HOME/.local/bin/nux-ocr.sh"
   local chk
   chk="$("$ROOT/scripts/nux-deps.sh" check all 2>/dev/null || true)"
   if printf '%s' "$chk" | grep -q '"ok":true'; then
