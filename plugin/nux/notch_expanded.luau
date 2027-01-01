@@ -1187,19 +1187,22 @@ local function renderSettings()
     local sz = tostring(noctalia.state.get("cfg_notch_size") or "medium")
     local glass = noctalia.state.get("cfg_notch_glass") == true
     local mascot = noctalia.state.get("cfg_mascot") == true
-    return ui.column({ gap = 8, flexGrow = 1 }, {
+    local depsSt = tostring(noctalia.state.get("deps_status") or "")
+    return ui.column({ key = "cfg-body-notch", gap = 6, flexGrow = 1 }, {
       switcher,
-      ui.row({ gap = 6, align = "center" }, {
+      ui.row({ key = "cfg-n-size", gap = 6, align = "center" }, {
         ui.label({ text = "Tamaño:", fontSize = 11, color = "#94a3b8" }),
-        ui.button({ text = "S", variant = sz == "small" and "primary" or "ghost", onClick = function() setPref("notch_size", "small") end }),
-        ui.button({ text = "M", variant = sz == "medium" and "primary" or "ghost", onClick = function() setPref("notch_size", "medium") end }),
-        ui.button({ text = "L", variant = sz == "large" and "primary" or "ghost", onClick = function() setPref("notch_size", "large") end }),
+        ui.button({ text = "S", controlSize = "sm", variant = sz == "small" and "primary" or "ghost", onClick = function() setPref("notch_size", "small") end }),
+        ui.button({ text = "M", controlSize = "sm", variant = sz == "medium" and "primary" or "ghost", onClick = function() setPref("notch_size", "medium") end }),
+        ui.button({ text = "L", controlSize = "sm", variant = sz == "large" and "primary" or "ghost", onClick = function() setPref("notch_size", "large") end }),
       }),
-      ui.row({ gap = 6, align = "center" }, {
-        ui.button({ text = glass and "Glass: ON" or "Glass: OFF", variant = glass and "primary" or "ghost", onClick = function() setPref("notch_glass", glass and "false" or "true") end }),
-        ui.button({ text = mascot and "Mascota: ON" or "Mascota: OFF", variant = mascot and "primary" or "ghost", onClick = function() setPref("enable_mascot", mascot and "false" or "true") end }),
-        ui.button({ text = "Widgets", variant = "ghost", onClick = function() activeTab = "widgets"; triggerTabAnim(); render() end }),
+      ui.row({ key = "cfg-n-opts", gap = 5, align = "center" }, {
+        ui.button({ text = glass and "Glass: ON" or "Glass: OFF", controlSize = "sm", variant = glass and "primary" or "ghost", onClick = function() setPref("notch_glass", glass and "false" or "true") end }),
+        ui.button({ text = mascot and "Mascota: ON" or "Mascota: OFF", controlSize = "sm", variant = mascot and "primary" or "ghost", onClick = function() setPref("enable_mascot", mascot and "false" or "true") end }),
+        ui.button({ text = "Deps", glyph = "package", glyphSize = 10, controlSize = "sm", variant = "ghost", tooltip = "Verificar dependencias del sistema", onClick = function() sendService("deps-check", "all") end }),
+        ui.button({ text = "Widgets", controlSize = "sm", variant = "ghost", onClick = function() activeTab = "widgets"; triggerTabAnim(); render() end }),
       }),
+      depsSt ~= "" and ui.label({ text = trunc(depsSt, 52), fontSize = 9, color = depsSt:find("OK") and "#4ade80" or "#fbbf24" }) or ui.box({ width = 1, height = 1 }),
     })
   end
 
@@ -1279,6 +1282,7 @@ noctalia.state.watch("gcal_events_json", function() if activeTab == "calendar" t
 noctalia.state.watch("gcal_status", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
 noctalia.state.watch("gcal_configured", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
 noctalia.state.watch("cfg_gcal_enabled", function() if activeTab == "settings" or activeTab == "calendar" then render() end end)
+noctalia.state.watch("deps_status", function() if activeTab == "settings" then render() end end)
 noctalia.state.watch("sys_json", function() if activeTab == "widgets" then render() end end)
 noctalia.state.watch("shelf_json", function() if activeTab == "shelf" then render() end end)
 noctalia.state.watch("media_json", function() if activeTab == "media" then render() end end)

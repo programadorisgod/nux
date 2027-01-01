@@ -4,13 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PHASE="all"
 DRY_RUN=0
+INSTALL_DEPS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --phase) PHASE="${2:-all}"; shift 2 ;;
+    --install-deps) INSTALL_DEPS=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help)
-      echo "Uso: ./install.sh [--phase clip|plugin|ai|all] [--dry-run]"
+      echo "Uso: ./install.sh [--phase clip|plugin|ai|all] [--install-deps] [--dry-run]"
       exit 0 ;;
     *) echo "Opción desconocida: $1" >&2; exit 1 ;;
   esac
@@ -25,9 +27,24 @@ run() {
 }
 
 check_deps() {
-  for cmd in cargo wl-paste secret-tool curl noctalia; do
-    command -v "$cmd" >/dev/null 2>&1 || echo "[aviso] falta dependencia opcional/requerida: $cmd"
-  done
+  run mkdir -p "$HOME/.local/bin"
+  run install -m 0755 "$ROOT/scripts/nux-deps.sh" "$HOME/.local/bin/nux-deps.sh"
+  local chk
+  chk="$("$ROOT/scripts/nux-deps.sh" check all 2>/dev/null || true)"
+  if printf '%s' "$chk" | grep -q '"ok":true'; then
+    echo "[ok] Todas las dependencias del sistema están instaladas."
+  else
+    echo "[aviso] Dependencias faltantes: $chk"
+    if [[ "$INSTALL_DEPS" -eq 1 ]]; then
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        "$ROOT/scripts/nux-deps.sh" install all --dry-run
+      else
+        "$ROOT/scripts/nux-deps.sh" install all --mode auto
+      fi
+    else
+      echo "        Ejecuta ./install.sh --install-deps o '$HOME/.local/bin/nux-deps.sh install all' para instalarlas."
+    fi
+  fi
 }
 
 install_clip() {

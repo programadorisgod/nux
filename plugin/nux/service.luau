@@ -1178,6 +1178,126 @@ function update()
   fetchGoogleCalendar(false)
 end
 
+-- ── Dependencias multi-distro (nux-deps.sh) + Smart OCR seguro ───────────────
+local lastDepsCmd = ""
+
+local function depsHelperPath()
+  return HOME .. "/.local/bin/nux-deps.sh"
+end
+
+local function installDepsFeature(feature)
+  local feat = tostring(feature or "ocr")
+  noctalia.state.set("deps_status", "Instalando " .. feat .. "…")
+  noctalia.runAsync({ depsHelperPath(), "install", feat, "--mode", "auto" }, function(res)
+    local parsed = noctalia.json.decode(res.stdout or "")
+    if res.exitCode == 0 and parsed and parsed.ok then
+      noctalia.state.set("deps_status", "Deps OK (" .. feat .. ")")
+      noctalia.notify("Nux · Dependencias", "Instalación completada (" .. feat .. "). Ya puedes usarlo.")
+    elseif parsed and parsed.cancelled then
+      noctalia.state.set("deps_status", "Instalación cancelada")
+    else
+      local hint = (parsed and parsed.cmd and parsed.cmd ~= "") and parsed.cmd or "Revisa tu gestor de paquetes"
+      noctalia.state.set("deps_status", "Error instalando " .. feat)
+      noctalia.notifyError("Nux · Dependencias", "No se pudo instalar automáticamente.\n" .. hint)
+    end
+  end)
+end
+
+function onDepsAction(actionId, ctx)
+  local feat = (ctx and ctx ~= "") and tostring(ctx) or "ocr"
+  if actionId == "install" then
+    installDepsFeature(feat)
+  elseif actionId == "copy" and lastDepsCmd ~= "" then
+    noctalia.copyToClipboard(lastDepsCmd, "text/plain")
+    noctalia.notify("Nux · Dependencias", "Comando copiado al portapapeles.")
+  end
+end
+
+local function notifyMissingDeps(feat, parsed)
+  local missingTxt = "dependencias"
+  if parsed and type(parsed.missing) == "table" and #parsed.missing > 0 then
+    missingTxt = table.concat(parsed.missing, ", ")
+  end
+  local cmd = (parsed and type(parsed.cmd) == "string") and parsed.cmd or ""
+  lastDepsCmd = cmd
+  local distro = (parsed and type(parsed.distro) == "string") and parsed.distro or "Linux"
+  local body = "Falta: " .. missingTxt .. " (" .. distro .. ")"
+  local actions = {}
+  if cmd ~= "" then
+    body = body .. "\n" .. cmd
+    table.insert(actions, { id = "install", label = "Instalar ahora" })
+    table.insert(actions, { id = "copy", label = "Copiar comando" })
+  end
+  noctalia.state.set("deps_status", "Falta: " .. missingTxt)
+  noctalia.notify("Nux · Faltan deps (" .. feat .. ")", body, {
+    actions = actions,
+    onAction = "onDepsAction",
+    context = feat,
+  })
+end
+
+local function checkDeps(feat, notifyIfOk)
+  local f = tostring(feat or "all")
+  noctalia.runAsync({ depsHelperPath(), "check", f }, function(res)
+    local parsed = noctalia.json.decode(res.stdout or "")
+    if parsed and parsed.ok then
+      noctalia.state.set("deps_status", "Deps OK")
+      if notifyIfOk then
+        noctalia.notify("Nux · Dependencias", "Todas las dependencias están listas (" .. tostring(parsed.distro or "Linux") .. ").")
+      end
+    elseif parsed then
+      notifyMissingDeps(f, parsed)
+    else
+      noctalia.state.set("deps_status", "Falta nux-deps.sh")
+      noctalia.notifyError("Nux · Dependencias", "Ejecuta ./install.sh para instalar ~/.local/bin/nux-deps.sh")
+    end
+  end)
+end
+
+local function runSmartOcr()
+  noctalia.runAsync({ depsHelperPath(), "check", "ocr" }, function(chk)
+    local parsed = noctalia.json.decode(chk.stdout or "")
+    if parsed and not parsed.ok then
+      notifyMissingDeps("ocr", parsed)
+      return
+    end
+    noctalia.runAsync({ "bash", "-c", [[
+      if ! command -v grim >/dev/null 2>&1 || ! command -v slurp >/dev/null 2>&1 || ! command -v tesseract >/dev/null 2>&1 || ! command -v wl-copy >/dev/null 2>&1; then
+        exit 44
+      fi
+      region=$(slurp 2>/dev/null) || exit 130
+      if [ -z "$region" ]; then exit 130; fi
+      langs=$(tesseract --list-langs 2>/dev/null || true)
+      lang_arg="eng"
+      if printf '%s\n' "$langs" | grep -qx 'spa' && printf '%s\n' "$langs" | grep -qx 'eng'; then
+        lang_arg="spa+eng"
+      elif printf '%s\n' "$langs" | grep -qx 'spa'; then
+        lang_arg="spa"
+      fi
+      out=$(grim -g "$region" - | tesseract stdin stdout -l "$lang_arg" --psm 6 2>/dev/null) || exit 2
+      clean=$(printf '%s' "$out" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      if [ -z "$clean" ]; then exit 3; fi
+      printf '%s' "$clean" | wl-copy
+      printf '%s' "$clean"
+    ]] }, function(res)
+      if res.exitCode == 130 then
+        return -- usuario canceló selección en slurp con Escape
+      elseif res.exitCode == 0 then
+        local txt = noctalia.string.trim(tostring(res.stdout or "")):gsub("[\r\n]+", " ")
+        local preview = #txt > 48 and (txt:sub(1, 47) .. "…") or txt
+        noctalia.notify("Nux · Smart OCR", "Copiado: " .. preview)
+        bumpNotchCmd("notify:OCR copiado")
+      elseif res.exitCode == 3 then
+        noctalia.notify("Nux · Smart OCR", "No se detectó texto en la selección.")
+      elseif res.exitCode == 44 then
+        checkDeps("ocr", false)
+      else
+        noctalia.notifyError("Nux · Smart OCR", "Error al procesar OCR (exit " .. tostring(res.exitCode) .. ").")
+      end
+    end)
+  end)
+end
+
 function onIpc(event, payload)
   if event == "water-add" then addWater(payload)
   elseif event == "water-refill" then refillBottle()
@@ -1234,13 +1354,9 @@ function onIpc(event, payload)
   elseif event == "notch-notify" then bumpNotchCmd("notify:" .. tostring(payload or ""))
   elseif event == "notch-show" then
     noctalia.layer.show(expandedOpen and "notch_expanded" or "notch_pill")
+  elseif event == "deps-check" then checkDeps(payload ~= "" and payload or "all", true)
+  elseif event == "deps-install" then installDepsFeature(payload ~= "" and payload or "ocr")
   elseif event == "ocr" then
-    noctalia.runAsync("grim -g \"$(slurp)\" - | tesseract stdin stdout 2>/dev/null | wl-copy", function(res)
-      if res.exitCode == 0 then
-        noctalia.notify("Nux · Smart OCR", "Texto copiado al portapapeles.")
-      else
-        noctalia.notifyError("Nux · Smart OCR", "Instala tesseract: sudo pacman -S tesseract tesseract-data-spa tesseract-data-eng")
-      end
-    end)
+    runSmartOcr()
   end
 end

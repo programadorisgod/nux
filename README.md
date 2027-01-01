@@ -88,8 +88,17 @@ nux/
 
 ```bash
 chmod +x install.sh scripts/*.sh
-./install.sh --phase all --dry-run   # previsualizar
-./install.sh --phase all               # compilar nux-clip, nux-ai-router y registrar plugin
+./install.sh --phase all --dry-run       # previsualizar
+./install.sh --phase all --install-deps  # detecta tu distro, instala deps faltantes y despliega Nux
+```
+
+### Detección multi-distro (`scripts/nux-deps.sh`)
+
+Detecta `/etc/os-release` y el gestor disponible (**`pacman`**, **`apt-get`**, **`dnf`**, **`zypper`**, **`xbps-install`**, **`apk`**). Si falta alguna dependencia en tiempo de ejecución (ej. `tesseract`, `grim`, `slurp`, `wl-clipboard`, `secret-tool`, `curl`, `btop`), Nux muestra una notificación accionable (**`Instalar ahora`** vía Polkit/`pkexec` o terminal fallback · **`Copiar comando`**).
+
+```bash
+~/.local/bin/nux-deps.sh check all
+~/.local/bin/nux-deps.sh install ocr --dry-run
 ```
 
 Snippet opcional para Hyprland Lua: copia [`extras/hypr-nux.lua`](extras/hypr-nux.lua) (`SUPER + N`, `SUPER + ALT + T` y `layer_rule` `slide top`).
